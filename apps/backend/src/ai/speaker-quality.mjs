@@ -26,6 +26,10 @@ const STRONG_NOISE_PERSISTENCE_LIMIT_DB = -20.8
 const STRONG_HIGH_FLOOR_DB = -21
 const HIGH_FLOOR_LIMIT_DB = -24.5
 const HIGH_SPREAD_LIMIT_DB = 10
+const STEADY_HISS_PERSISTENCE_LIMIT_DB = -23.5
+const STRONG_STEADY_HISS_PERSISTENCE_LIMIT_DB = -24
+const STEADY_HISS_FLOOR_LIMIT_DB = -30
+const STEADY_HISS_SPREAD_LIMIT_DB = 2
 
 function spectrumPlan(size, windowSize) {
   const real = new Float64Array(size)
@@ -248,8 +252,21 @@ function hasHiss({ noisePersistenceDb, relativeHighFloorDb, highBandSpreadDb }) 
       || (highBandSpreadDb !== null && highBandSpreadDb <= HIGH_SPREAD_LIMIT_DB))
 }
 
+function hasSteadyHiss({ noisePersistenceDb, relativeHighFloorDb, highBandSpreadDb }) {
+  if (relativeHighFloorDb === null || relativeHighFloorDb < STEADY_HISS_FLOOR_LIMIT_DB
+    || highBandSpreadDb === null || highBandSpreadDb > STEADY_HISS_SPREAD_LIMIT_DB) {
+    return false
+  }
+  const limit = relativeHighFloorDb >= STRONG_HIGH_FLOOR_DB
+    ? STRONG_STEADY_HISS_PERSISTENCE_LIMIT_DB
+    : STEADY_HISS_PERSISTENCE_LIMIT_DB
+  return noisePersistenceDb !== null && noisePersistenceDb > limit
+}
+
 function hasCorroboratedHiss(metrics, samples, getReference) {
-  if (!hasHiss(metrics))
+  const hiss = hasHiss(metrics)
+  const steadyHiss = getReference !== undefined && hasSteadyHiss(metrics)
+  if (!hiss && !steadyHiss)
     return false
   const reference = getReference?.()
   if (!reference || reference === samples)
@@ -259,7 +276,8 @@ function hasCorroboratedHiss(metrics, samples, getReference) {
   const frames = []
   for (let start = 0; start + FRAME_SAMPLES <= reference.length; start += HOP_SAMPLES)
     frames.push(measureFrame(shortSpectrum(reference, start, false), start))
-  return hasHiss(noiseMetrics(frames, reference.length, true))
+  const context = noiseMetrics(frames, reference.length, true)
+  return (hiss && hasHiss(context)) || (steadyHiss && hasSteadyHiss(context))
 }
 
 function checkQuality(original, version) {
