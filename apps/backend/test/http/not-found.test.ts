@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import Fastify from 'fastify'
+import { buildSiteLayout } from '../../../public/build/site-layout.js'
 import { registerNotFoundHandler } from '../../src/http/not-found.js'
 import { registerStaticRoutes } from '../../src/http/static-routes.js'
 
@@ -80,6 +81,8 @@ test('preserves existing pages and assets while returning JSON for missing asset
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
   writeFileSync(join(publicRoot, 'index.html'), '<html><head></head><body>public app</body></html>')
+  writeFileSync(join(publicRoot, 'repeaters.html'), '<html><head></head><body><div id="app"></div></body></html>')
+  writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(await buildSiteLayout()))
   writeFileSync(join(adminRoot, 'index.html'), '<html><head></head><body>admin app</body></html>')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
   writeFileSync(join(adminRoot, 'assets', 'app.js'), 'admin asset')

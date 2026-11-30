@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './site-layout.css';
 
 :root {
   --app-height: 100vh;
@@ -8,27 +9,12 @@
   --status-local: #ffb44a;
   --status-remote: #62a8ff;
   --status-system: #ad78df;
-
-  color-scheme: dark;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
-  color: #e9eef6;
-  background: #0b1017;
 }
 
 @supports (height: 100dvh) {
   :root {
     --app-height: 100dvh;
   }
-}
-
-* {
-  box-sizing: border-box;
 }
 
 #app {
@@ -50,7 +36,7 @@ body {
   padding: 1.25rem;
   color: #96a4b7;
   font-size: 0.82rem;
-  background: radial-gradient(circle at 50% 10%, rgb(37 59 85 / 28%), transparent 42%), #0b1017;
+  background: var(--site-background);
   place-items: center;
 }
 
@@ -74,7 +60,7 @@ body {
   padding-right: env(safe-area-inset-right, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
-  background: radial-gradient(circle at 50% 10%, rgb(37 59 85 / 28%), transparent 42%), #0b1017;
+  background: var(--site-background);
 }
 
 .map-shell.ai-spot-disabled {
@@ -85,74 +71,10 @@ body {
     'footer';
 }
 
-.site-footer {
-  grid-area: footer;
-  z-index: 2;
-  padding: 0.2rem 0.7rem 0.28rem;
-  text-align: center;
-  background: rgb(11 16 23 / 88%);
-}
-
-.site-footer a {
-  color: rgb(89 101 117 / 20%);
-  font-size: 0.58rem;
-  text-decoration: none;
-}
-
-.site-footer a:hover,
-.site-footer a:focus-visible {
-  color: #596575;
-}
-
-.map-header {
-  grid-area: header;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 1.5rem;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid #273241;
-  background: rgb(11 16 23 / 88%);
-  backdrop-filter: blur(16px);
-}
-
 .header-summary {
   display: flex;
   align-items: center;
   gap: calc(var(--status-dot-size) / 2);
-}
-
-.page-nav {
-  display: inline-flex;
-  justify-self: center;
-  gap: 0.25rem;
-  padding: 0.2rem;
-  border: 1px solid rgb(89 101 117 / 34%);
-  border-radius: 0.46rem;
-  background: rgb(255 255 255 / 3%);
-}
-
-.page-nav a {
-  padding: 0.28rem 0.55rem;
-  border-radius: 0.3rem;
-  color: #96a4b7;
-  font-size: 0.72rem;
-  line-height: 1;
-  text-decoration: none;
-  transition:
-    color 160ms ease,
-    background 160ms ease;
-}
-
-.page-nav a:hover,
-.page-nav a:focus-visible {
-  color: #dce5ef;
-}
-
-.page-nav .router-link-active {
-  color: #c5e3e2;
-  background: #17383c;
 }
 
 .header-legend {

@@ -1,4 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { SiteLayout } from '../../../public/build/site-layout.js'
+import type { RepeaterList } from '../../../public/src/repeater-data.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -22,6 +24,21 @@ interface StaticDocument {
   etag: string
 }
 
+interface RepeaterInfo {
+  name: string
+  frequency: string
+  offset: string
+  tone: string
+}
+
+const REPEATER_CALLSIGNS = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR']
+const REPEATER_ORDER = new Map(REPEATER_CALLSIGNS.map((callsign, index) => [callsign, index]))
+const REPEATER_PAGE = {
+  path: '/repeaters',
+  title: '浙江省业余无线电联网中继列表',
+  description: '查阅浙江省业余无线电联网中继台的呼号、工作频率、频差和亚音。',
+}
+
 const PUBLIC_PAGES: ReadonlyArray<{
   path: string
   aliases: readonly string[]
@@ -32,7 +49,7 @@ const PUBLIC_PAGES: ReadonlyArray<{
     path: '/',
     aliases: ['/topology', '/topology/'],
     title: '浙江业余无线电中继台实时状态与在线收听',
-    description: '实时查看浙江省业余无线电中继台(BR5AI，BR5BB，BR5AF，BR5AO，BR5AR)的在线状态、连接拓扑、工作频率及发射状态，支持中继音频在线收听。',
+    description: `实时查看浙江省业余无线电中继台(${REPEATER_CALLSIGNS.join('，')})的在线状态、连接拓扑、工作频率及发射状态，支持中继音频在线收听。`,
   },
   {
     path: '/map',
@@ -51,6 +68,7 @@ const PUBLIC_PAGES: ReadonlyArray<{
 const DOCUMENT_CACHE_CONTROL = 'public, max-age=0, must-revalidate'
 const REQUEST_DOCUMENT_CACHE_CONTROL = 'private, max-age=0, must-revalidate'
 const ONE_YEAR_MS = 31_536_000_000
+const SEARCH_CRAWLER_USER_AGENT = /\b(?:Googlebot|Google-InspectionTool|Bingbot|Baiduspider|Sogou web spider|360Spider|DuckDuckBot|YandexBot|Applebot)\b/i
 
 export async function registerStaticRoutes(app: FastifyInstance, options: StaticRoutesOptions): Promise<void> {
   await app.register(fastifyStatic, {
@@ -59,11 +77,28 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   })
 
   const publicIndex = readFileSync(join(options.publicRoot, 'index.html'), 'utf8')
+  const repeaterIndex = readFileSync(join(options.publicRoot, 'repeaters.html'), 'utf8')
+  const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
   const siteUrl = options.publicSiteUrl
+  const repeaters = listRepeaters(options.nodeDefinitions)
+  const metadata = renderRepeaterMetadata(repeaters)
+  const repeaterHtml = replacePageMetadata(repeaterIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
+  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, metadata))
+  app.get(REPEATER_PAGE.path, repeaterPage)
+  app.get(`${REPEATER_PAGE.path}/`, repeaterPage)
+
   for (const page of PUBLIC_PAGES) {
     const html = replacePageMetadata(publicIndex, page.title, page.description)
-    const aliases = publicPageHandler(siteUrl, page.path, html)
-    const primary = page.path === '/' ? publicPageHandler(siteUrl, page.path, injectRepeaterMetadata(html, options.nodeDefinitions)) : aliases
+    const crawlerHtml = page.path === '/' && repeaters.length > 0
+      ? replacePageMetadata(renderRepeaterPage(repeaters, siteLayout), REPEATER_PAGE.title, page.description)
+      : undefined
+    const crawlerPage = crawlerHtml
+      ? publicPageHandler(siteUrl, page.path, appendToHead(crawlerHtml, metadata))
+      : undefined
+    const aliases = publicPageHandler(siteUrl, page.path, html, crawlerPage)
+    const primary = crawlerPage
+      ? publicPageHandler(siteUrl, page.path, appendToHead(html, metadata), crawlerPage)
+      : aliases
     app.get(page.path, primary)
     for (const alias of page.aliases)
       app.get(alias, aliases)
@@ -113,17 +148,25 @@ function siteDocumentHandler(siteUrl: string | undefined, render: (origin: strin
   }
 }
 
-function publicPageHandler(siteUrl: string | undefined, path: string, html: string) {
-  return siteDocumentHandler(siteUrl, origin => createDocument(origin
+function publicPageHandler(siteUrl: string | undefined, path: string, html: string, crawlerPage?: ReturnType<typeof siteDocumentHandler>) {
+  const browserPage = siteDocumentHandler(siteUrl, origin => createDocument(origin
     ? appendToHead(html, `<link rel="canonical" href="${escapeMarkup(new URL(path, origin).href)}">`)
     : html))
+  if (!crawlerPage)
+    return browserPage
+
+  return (request: FastifyRequest, reply: FastifyReply): FastifyReply => {
+    reply.header('vary', 'User-Agent')
+    const userAgent = request.headers['user-agent'] ?? ''
+    return (SEARCH_CRAWLER_USER_AGENT.test(userAgent) ? crawlerPage : browserPage)(request, reply)
+  }
 }
 
 function sitemapDocument(origin: string): StaticDocument {
   return createDocument([
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...PUBLIC_PAGES.map(page => `  <url><loc>${escapeMarkup(new URL(page.path, origin).href)}</loc></url>`),
+    ...[...PUBLIC_PAGES, REPEATER_PAGE].map(page => `  <url><loc>${escapeMarkup(new URL(page.path, origin).href)}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n'), 'application/xml; charset=utf-8')
@@ -161,32 +204,96 @@ function escapeMarkup(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
-function injectRepeaterMetadata(html: string, definitions: NodeDefinitions): string {
-  const itemListElement = Object.entries(definitions)
+function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
+  return Object.entries(definitions)
     .filter(([, definition]) => definition.TYPE === 'REPEATER')
     .map(([nodeId, definition]) => ({
-      '@type': 'Thing',
-      'name': definition.NAME?.trim() || `节点 ${nodeId}`,
-      'description': describeRepeaterFrequency(definition.FREQ),
+      name: definition.NAME?.trim() || `节点 ${nodeId}`,
+      ...parseRepeaterFrequency(definition.FREQ),
     }))
-  if (itemListElement.length === 0)
-    return html
-
-  const metadata = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'ItemList',
-    'name': '浙江业余无线电中继台',
-    itemListElement,
-  }).replaceAll('<', '\\u003c')
-  return appendToHead(html, `<script type="application/ld+json">${metadata}</script>`)
+    .sort((left, right) => {
+      const leftRank = REPEATER_ORDER.get(left.name.toUpperCase()) ?? REPEATER_ORDER.size
+      const rightRank = REPEATER_ORDER.get(right.name.toUpperCase()) ?? REPEATER_ORDER.size
+      return leftRank - rightRank
+    })
 }
 
-function describeRepeaterFrequency(value = ''): string {
+function renderRepeaterMetadata(repeaters: RepeaterInfo[]): string {
+  const list: RepeaterList = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    'name': REPEATER_PAGE.title,
+    'itemListElement': repeaters.map(({ name, frequency, offset, tone }) => ({
+      '@type': 'Place',
+      'name': name,
+      'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}`,
+      'additionalProperty': [
+        { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
+        { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
+        { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
+      ],
+    })),
+  }
+  const metadata = JSON.stringify(list).replaceAll('<', '\\u003c')
+  return `<script type="application/ld+json" id="repeater-list-data">${metadata}</script>`
+}
+
+function renderRepeaterPage(repeaters: RepeaterInfo[], siteLayout: SiteLayout): string {
+  const items = repeaters.map(({ name, frequency, offset, tone }) => `      <li>
+        <a class="repeater-card" href="/topology">
+          <h2 class="repeater-name">${escapeMarkup(name)}</h2>
+          <dl class="repeater-details">
+            <div class="repeater-frequency">
+              <dt>工作频率</dt>
+              <dd>${escapeMarkup(frequency)}</dd>
+            </div>
+            <div>
+              <dt>频差</dt>
+              <dd>${escapeMarkup(offset)}</dd>
+            </div>
+            <div>
+              <dt>亚音</dt>
+              <dd>${escapeMarkup(tone)}</dd>
+            </div>
+          </dl>
+        </a>
+      </li>`).join('\n')
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1017">
+  <style>
+${siteLayout.styles}
+  </style>
+</head>
+<body>
+  ${siteLayout.header}
+  <main class="repeaters">
+    <header class="page-heading">
+      <h1>${REPEATER_PAGE.title}</h1>
+    </header>
+    <ul class="repeater-list" role="list">
+${items}
+    </ul>
+  </main>
+  ${siteLayout.footer}
+</body>
+</html>
+`
+}
+
+function parseRepeaterFrequency(value = ''): Omit<RepeaterInfo, 'name'> {
   const [frequency, offset, ...tones] = value
     .replace(/(\d)(MHz|Hz)\b/gi, '$1 $2')
     .replace(/\b(TSQ|CTCSS|DCS)(?=\d)/gi, '$1 ')
     .split('/')
     .map(field => field.trim())
 
-  return `频率 ${frequency || '未配置'}，频差 ${offset || '未配置'}，亚音 ${tones.filter(Boolean).join('/') || '未配置'}`
+  return {
+    frequency: frequency || '未配置',
+    offset: offset || '未配置',
+    tone: tones.filter(Boolean).join('/') || '未配置',
+  }
 }

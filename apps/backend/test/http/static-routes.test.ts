@@ -6,6 +6,7 @@ import test from 'node:test'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import fastifyCompress from '@fastify/compress'
 import Fastify from 'fastify'
+import { buildSiteLayout } from '../../../public/build/site-layout.js'
 import { registerStaticRoutes } from '../../src/http/static-routes.js'
 
 test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (context) => {
@@ -16,7 +17,11 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
   const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"></head><body>public app</body></html>'
+  const repeaterTemplate = '<html><head><title>默认标题</title><script type="module" src="/assets/repeaters.js"></script></head><body><div id="app"></div></body></html>'
+  const siteLayout = await buildSiteLayout()
   writeFileSync(join(publicRoot, 'index.html'), publicTemplate)
+  writeFileSync(join(publicRoot, 'repeaters.html'), repeaterTemplate)
+  writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(siteLayout))
   writeFileSync(join(adminRoot, 'index.html'), 'admin app')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
   writeFileSync(join(adminRoot, 'assets', 'app.js'), 'admin asset')
@@ -27,10 +32,14 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   await app.register(registerStaticRoutes, {
     adminRoot,
     nodeDefinitions: {
+      1801: { NAME: 'BR5AF', TYPE: 'REPEATER' },
+      1802: { NAME: 'BR5AO', TYPE: 'REPEATER' },
+      1803: { NAME: 'BR5AR', TYPE: 'REPEATER' },
       1900: { NAME: '浙江 HUB', TYPE: 'HUB' },
       1901: { FREQ: '145.400MHz/-0.6MHz/TSQ88.5Hz', NAME: 'BR5AI', TYPE: 'REPEATER' },
       1902: { FREQ: '145.480MHz//TSQ107.2Hz', NAME: 'BR5BB </script> $&', TYPE: 'REPEATER' },
       1903: { TYPE: 'REPEATER' },
+      1904: { NAME: ' BR5BB ', TYPE: 'REPEATER' },
     },
     publicRoot,
     publicSiteUrl: 'https://radio.example.test',
@@ -38,18 +47,31 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
 
   const publicResponse = await app.inject('/')
   const publicIndex = publicResponse.body
-  const metadata = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(publicIndex)?.[1]
+  const metadata = /<script type="application\/ld\+json" id="repeater-list-data">([^<]*)<\/script>/.exec(publicIndex)?.[1]
   assert.ok(metadata)
   assert.ok(publicIndex.indexOf(metadata) < publicIndex.indexOf('</head>'))
   assert.deepEqual(JSON.parse(metadata), {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    'name': '浙江业余无线电中继台',
+    'name': '浙江省业余无线电联网中继列表',
     'itemListElement': [
-      { '@type': 'Thing', 'name': 'BR5AI', 'description': '频率 145.400 MHz，频差 -0.6 MHz，亚音 TSQ 88.5 Hz' },
-      { '@type': 'Thing', 'name': 'BR5BB </script> $&', 'description': '频率 145.480 MHz，频差 未配置，亚音 TSQ 107.2 Hz' },
-      { '@type': 'Thing', 'name': '节点 1903', 'description': '频率 未配置，频差 未配置，亚音 未配置' },
-    ],
+      ['BR5AI', '145.400 MHz', '-0.6 MHz', 'TSQ 88.5 Hz'],
+      ['BR5BB', '未配置', '未配置', '未配置'],
+      ['BR5AF', '未配置', '未配置', '未配置'],
+      ['BR5AO', '未配置', '未配置', '未配置'],
+      ['BR5AR', '未配置', '未配置', '未配置'],
+      ['BR5BB </script> $&', '145.480 MHz', '未配置', 'TSQ 107.2 Hz'],
+      ['节点 1903', '未配置', '未配置', '未配置'],
+    ].map(([name, frequency, offset, tone]) => ({
+      '@type': 'Place',
+      'name': name,
+      'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}`,
+      'additionalProperty': [
+        { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
+        { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
+        { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
+      ],
+    })),
   })
   assert.equal(publicIndex.split('</head>')[1], publicTemplate.split('</head>')[1])
   assert.equal(publicResponse.headers['cache-control'], 'public, max-age=0, must-revalidate')
@@ -60,6 +82,55 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   })
   assert.equal(notModified.statusCode, 304)
   assert.equal(notModified.body, '')
+  const crawlerHeaders = { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
+  const crawlerResponse = await app.inject({
+    headers: { ...crawlerHeaders, 'if-none-match': publicResponse.headers.etag },
+    url: '/',
+  })
+  assert.equal(crawlerResponse.statusCode, 200)
+  assert.notEqual(crawlerResponse.headers.etag, publicResponse.headers.etag)
+  assert.match(String(publicResponse.headers.vary), /\buser-agent\b/i)
+  assert.match(String(crawlerResponse.headers.vary), /\buser-agent\b/i)
+  assert.ok(crawlerResponse.body.includes('<link rel="canonical" href="https://radio.example.test/">'))
+  assert.ok(crawlerResponse.body.includes(metadata))
+  assert.match(crawlerResponse.body, /<title>浙江省业余无线电联网中继列表<\/title>/)
+  const crawlerBody = crawlerResponse.body.split('</head>')[1]!
+  assert.match(crawlerBody, /<h1>浙江省业余无线电联网中继列表<\/h1>/)
+  assert.match(crawlerResponse.body, /<style>[\s\S]*\.repeater-card\s*\{/)
+  assert.ok(crawlerResponse.body.includes(siteLayout.styles))
+  assert.ok(crawlerBody.includes(siteLayout.header))
+  assert.ok(crawlerBody.includes(siteLayout.footer))
+  const navigation = /<nav\b[^>]*>([\s\S]*?)<\/nav>/.exec(crawlerBody)?.[1]
+  assert.ok(navigation)
+  assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats'])
+  const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
+  const repeaterNames = repeaterCards.map(match => match[2])
+  assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1903'])
+  assert.ok(repeaterCards.every(match => match[1] === '/topology'))
+  assert.match(crawlerBody, /<footer class="site-footer">\s*<a href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*>浙ICP备20025327号-6<\/a>/)
+  assert.match(crawlerBody, /<dt>工作频率<\/dt>\s*<dd>145\.400 MHz<\/dd>/)
+  assert.match(crawlerBody, /<dt>频差<\/dt>\s*<dd>-0\.6 MHz<\/dd>/)
+  assert.match(crawlerBody, /<dt>亚音<\/dt>\s*<dd>TSQ 88\.5 Hz<\/dd>/)
+  assert.ok(!crawlerBody.includes('浙江 HUB'))
+  assert.ok(!crawlerBody.includes('public app'))
+  assert.ok(!crawlerBody.includes('<script'))
+  assert.equal((await app.inject({ headers: crawlerHeaders, url: '/topology' })).body, crawlerResponse.body)
+  assert.ok((await app.inject({ headers: crawlerHeaders, url: '/map' })).body.includes('public app'))
+  const repeaterPage = await app.inject('/repeaters')
+  assert.equal(repeaterPage.statusCode, 200)
+  assert.ok(repeaterPage.body.includes('<link rel="canonical" href="https://radio.example.test/repeaters">'))
+  assert.ok(repeaterPage.body.includes(metadata))
+  assert.equal(repeaterPage.body.split('</head>')[1], repeaterTemplate.split('</head>')[1])
+  assert.match(repeaterPage.body, /<script type="module" src="\/assets\/repeaters\.js"><\/script>/)
+  assert.notEqual(repeaterPage.headers.etag, crawlerResponse.headers.etag)
+  assert.doesNotMatch(String(repeaterPage.headers.vary), /\buser-agent\b/i)
+  assert.equal((await app.inject({ headers: crawlerHeaders, url: '/repeaters/' })).body, repeaterPage.body)
+  const crawlerNotModified = await app.inject({
+    headers: { ...crawlerHeaders, 'if-none-match': crawlerResponse.headers.etag },
+    url: '/',
+  })
+  assert.equal(crawlerNotModified.statusCode, 304)
+  assert.match(String(crawlerNotModified.headers.vary), /\buser-agent\b/i)
   const sitemap = await app.inject({ headers: { host: 'alias.example.test' }, url: '/sitemap.xml' })
   assert.equal(sitemap.statusCode, 200)
   assert.match(String(sitemap.headers['content-type']), /^application\/xml/)
@@ -67,6 +138,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     'https://radio.example.test/',
     'https://radio.example.test/map',
     'https://radio.example.test/stats',
+    'https://radio.example.test/repeaters',
   ])
   assert.equal((await app.inject('/robots.txt')).body, 'User-agent: *\nSitemap: https://radio.example.test/sitemap.xml\n')
   for (const [route, canonical, title] of [
@@ -116,5 +188,8 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.equal(proxied.headers['cache-control'], 'private, max-age=0, must-revalidate')
   assert.notEqual(proxied.headers.etag, direct.headers.etag)
   assert.ok((await inferred.inject({ headers, url: '/topology' })).body.includes('href="https://radio.example.test/"'))
+  const emptyRepeaterPage = await inferred.inject({ headers, url: '/repeaters' })
+  assert.match(emptyRepeaterPage.body, /id="repeater-list-data">[^<]*"itemListElement":\[\]/)
+  assert.ok(emptyRepeaterPage.body.includes('href="https://radio.example.test/repeaters"'))
   assert.ok((await inferred.inject({ headers, url: '/robots.txt' })).body.includes('Sitemap: https://radio.example.test/sitemap.xml'))
 })

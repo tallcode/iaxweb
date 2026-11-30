@@ -1,0 +1,100 @@
+:root {
+  --site-background: radial-gradient(circle at 50% 10%, rgb(37 59 85 / 28%), transparent 42%), #0b1017;
+
+  color-scheme: dark;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  color: #e9eef6;
+  background: #0b1017;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.map-header {
+  grid-area: header;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #273241;
+  background: rgb(11 16 23 / 88%);
+  backdrop-filter: blur(16px);
+}
+
+.page-nav {
+  display: inline-flex;
+  justify-self: center;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid rgb(89 101 117 / 34%);
+  border-radius: 0.46rem;
+  background: rgb(255 255 255 / 3%);
+}
+
+.page-nav a {
+  padding: 0.28rem 0.55rem;
+  border-radius: 0.3rem;
+  color: #96a4b7;
+  font-size: 0.72rem;
+  line-height: 1;
+  text-decoration: none;
+  transition:
+    color 160ms ease,
+    background 160ms ease;
+}
+
+.page-nav a:hover,
+.page-nav a:focus-visible {
+  color: #dce5ef;
+  background: rgb(255 255 255 / 8%);
+}
+
+.page-nav a:focus-visible {
+  outline: 2px solid #62a8ff;
+  outline-offset: -2px;
+}
+
+.page-nav a.router-link-active {
+  color: #c5e3e2;
+  background: #17383c;
+}
+
+.page-nav a.router-link-active:hover,
+.page-nav a.router-link-active:focus-visible {
+  background: #215055;
+}
+
+.stats-intro h1,
+.page-heading h1 {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.site-footer {
+  grid-area: footer;
+  z-index: 2;
+  padding: 0.2rem 0.7rem 0.28rem;
+  text-align: center;
+  background: rgb(11 16 23 / 88%);
+}
+
+.site-footer a {
+  color: #748398;
+  font-size: 0.58rem;
+  text-decoration: none;
+}
+
+.site-footer a:hover,
+.site-footer a:focus-visible {
+  color: #aeb8c6;
+}

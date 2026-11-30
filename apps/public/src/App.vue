@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { SiteFooter, SiteHeader } from './components/site-layout'
 import SpotPanel from './components/SpotPanel.vue'
 import { useMobileLayout } from './composables/use-mobile-layout'
 import { useTransmissionFavicon } from './composables/use-transmission-favicon'
@@ -58,42 +59,38 @@ function markPageReady(routePath: string): void {
 
 <template>
   <div class="map-shell" :class="{ 'is-mobile': isMobile, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }">
-    <header class="map-header">
-      <div class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
-        <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
-          <span class="sr-only">{{ label }}</span>
-        </span>
-      </div>
-      <nav class="page-nav" aria-label="页面导航">
-        <RouterLink to="/topology">
-          拓扑图
-        </RouterLink>
-        <RouterLink to="/map">
-          地图
-        </RouterLink>
-        <RouterLink to="/stats">
-          统计
-        </RouterLink>
-      </nav>
-      <div class="header-legend">
-        <div class="legend">
-          <span
-            v-for="(label, state) in repeaterStateLabels"
-            :key="state"
-            :class="{ 'legend-transmitting': state !== 'online' && state !== 'offline' }"
-          >
-            <i class="dot" :class="state" aria-hidden="true" />{{ label }}
+    <SiteHeader>
+      <template #summary>
+        <div class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
+          <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
+            <span class="sr-only">{{ label }}</span>
           </span>
         </div>
-      </div>
-    </header>
+      </template>
+      <template #link="{ href, label }">
+        <RouterLink :to="href">
+          {{ label }}
+        </RouterLink>
+      </template>
+      <template #legend>
+        <div class="header-legend">
+          <div class="legend">
+            <span
+              v-for="(label, state) in repeaterStateLabels"
+              :key="state"
+              :class="{ 'legend-transmitting': state !== 'online' && state !== 'offline' }"
+            >
+              <i class="dot" :class="state" aria-hidden="true" />{{ label }}
+            </span>
+          </div>
+        </div>
+      </template>
+    </SiteHeader>
     <RouterView v-slot="{ Component, route: pageRoute }">
       <component :is="Component" :key="pageRoute.fullPath" @page-ready="markPageReady(pageRoute.fullPath)" />
     </RouterView>
     <SpotPanel v-if="showSpotPanel" :history-ready="spotHistoryReady" :nodes="statusSnapshot" :show-source="!isMobile" :spots="recentSpots" />
-    <footer class="site-footer">
-      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备20025327号-6</a>
-    </footer>
+    <SiteFooter />
   </div>
   <div v-if="!hasEnteredApp" class="app-loading" role="status" aria-label="页面正在加载" />
 </template>
