@@ -200,6 +200,8 @@ export class SpeakerReferenceService {
         case 'interference_hiss': return unavailable('interference_hiss', '检测到持续沙沙底噪，未生成查询特征。')
         case 'interference_transient': return unavailable('interference_transient', '检测到局部突发干扰，未生成查询特征。')
         case 'interference_local': return unavailable('interference_local', '检测到明显局部干扰，未生成查询特征。')
+        case 'interference_masked_speech': return unavailable('interference_masked_speech', '检测到背景干扰掩盖讲话，未生成查询特征。')
+        case 'interference_dropout': return unavailable('interference_dropout', '检测到讲话明显断续，未生成查询特征。')
         case 'invalid_audio': return unavailable('invalid_audio', '音频采样无效，未生成查询特征。')
         default: return unavailable('insufficient_audio', '有效音频不足 1 秒或没有可用信号，未生成查询特征。')
       }

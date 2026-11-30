@@ -9,6 +9,7 @@ const MAX_EVENT_FRAMES = 40
 const MAX_FRAME_DISTANCE = 2
 const MIN_TOP_DB = -16
 const STRICT_TOP_DB = -12
+const MIN_EVENT_TOP_TO_VOICE_POWER = 0.01
 
 // Three-section Butterworth bandpasses and their steady-state initial states.
 // Coefficients match the offline zero-phase analysis at 8 kHz.
@@ -75,6 +76,8 @@ function groupEvents(candidates, frames, edge, topLimit) {
     const duration = last - first + 1
     if (duration >= MIN_EVENT_FRAMES && duration <= MAX_EVENT_FRAMES) {
       events.push({
+        first,
+        last,
         start: (frames[first].center + edge - HOP / 2) / SAMPLE_RATE,
         end: (frames[last].center + edge + HOP / 2) / SAMPLE_RATE,
         peakRelativeTopDb,
@@ -246,11 +249,26 @@ function hasLowBandRise(samples, events) {
   })
 }
 
+function hasEventTopBandEnergy(frames, { first, last }) {
+  let voice = 0
+  let top = 0
+  for (let index = first; index <= last; index++) {
+    const frame = frames[index]
+    voice += frame.localVoice
+    top += frame.localBands[2]
+  }
+  return top >= voice * MIN_EVENT_TOP_TO_VOICE_POWER
+}
+
 // Group both supplemental observations under one reason. The approved
 // evidence establishes a strong local disturbance, without identifying its type.
-export function checkLocalInterference(samples, frames, edge) {
+function checkInterference(samples, frames, edge, confirmEventTopBand) {
+  // A low-band onset can briefly lift all bands over nearby quiet frames.
+  // Require energy in the upper band of the event itself, or a coincident
+  // cluster of short high-band peaks as separate evidence.
+  const hasEnoughTopBand = event => !confirmEventTopBand || hasEventTopBandEnergy(frames, event)
   const candidates = localFrames(frames)
-  if (groupEvents(candidates, frames, edge, STRICT_TOP_DB).length)
+  if (groupEvents(candidates, frames, edge, STRICT_TOP_DB).some(hasEnoughTopBand))
     return 'interference_transient'
   const events = groupEvents(candidates, frames, edge, MIN_TOP_DB)
   if (!events.length)
@@ -259,6 +277,14 @@ export function checkLocalInterference(samples, frames, edge) {
   const clusters = peakClusters(samples)
   if (events.some(event => clusters.some(cluster => event.start - 0.12 <= cluster.end && cluster.start <= event.end + 0.08)))
     return 'interference_local'
-  const strongEvents = events.filter(event => event.peakRelativeTopDb >= -13)
+  const strongEvents = events.filter(event => event.peakRelativeTopDb >= -13 && hasEnoughTopBand(event))
   return strongEvents.length && hasLowBandRise(samples, strongEvents) ? 'interference_local' : null
+}
+
+export function checkLocalInterference(samples, frames, edge) {
+  return checkInterference(samples, frames, edge, false)
+}
+
+export function checkLocalInterferenceV3(samples, frames) {
+  return checkInterference(samples, frames, 0, true)
 }

@@ -1,9 +1,12 @@
 import { parentPort } from 'node:worker_threads'
-import { checkLegacySpeakerQuality, checkSpeakerQuality } from './speaker-quality.mjs'
+import { checkLegacySpeakerQuality, checkSpeakerQuality, checkSpeakerQualityV3 } from './speaker-quality.mjs'
 
-parentPort.on('message', ({ samples, legacy }) => {
+const versionedChecks = { 2: checkSpeakerQuality, 3: checkSpeakerQualityV3 }
+
+parentPort.on('message', ({ samples, gateVersion }) => {
   try {
-    const result = legacy ? checkLegacySpeakerQuality(samples) : checkSpeakerQuality(samples)
+    const check = gateVersion === undefined ? checkLegacySpeakerQuality : versionedChecks[gateVersion]
+    const result = check(samples)
     parentPort.postMessage({
       status: result.accepted ? 'passed' : 'rejected',
       reason: result.accepted ? null : result.reason,

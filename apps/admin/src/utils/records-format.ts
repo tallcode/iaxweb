@@ -4,6 +4,8 @@ export const audioInterferenceLabels: ReadonlyMap<string, string> = new Map([
   ['interference_hiss', '持续沙沙底噪'],
   ['interference_transient', '局部突发干扰'],
   ['interference_local', '明显局部干扰'],
+  ['interference_masked_speech', '背景干扰掩盖讲话'],
+  ['interference_dropout', '讲话有明显断续'],
 ])
 
 export function formatRecordTime(iso: string): string {

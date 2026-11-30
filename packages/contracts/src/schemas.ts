@@ -113,13 +113,15 @@ const radioSignalSchema = z.object({
   content: z.string().min(1).max(256),
 })
 export const radioSignalsSchema = z.array(radioSignalSchema).max(16).readonly()
-export const AUDIO_QUALITY_GATE_VERSION = 2
+export const AUDIO_QUALITY_GATE_VERSION = 3
 export const AUDIO_INTERFERENCE_REASONS = [
   'interference_tone',
   'interference_high_band',
   'interference_hiss',
   'interference_transient',
   'interference_local',
+  'interference_masked_speech',
+  'interference_dropout',
 ] as const
 const mainsDiagnosticSchema = z.object({
   fundamentalHz: z.union([z.literal(50), z.literal(60)]),
@@ -135,7 +137,7 @@ const mainsDiagnosticSchema = z.object({
 export const audioQualitySchema = z.object({
   status: z.enum(['passed', 'rejected', 'unknown', 'skip']),
   reason: z.string().min(1).max(100).nullable(),
-  gateVersion: z.literal(AUDIO_QUALITY_GATE_VERSION).optional(),
+  gateVersion: z.union([z.literal(2), z.literal(AUDIO_QUALITY_GATE_VERSION)]).optional(),
   metrics: z.object({
     highBandFraction: z.number().min(0).max(1),
     toneProminenceDb: z.number().nonnegative(),
@@ -144,6 +146,13 @@ export const audioQualitySchema = z.object({
     noisePersistenceDb: z.number().nullish(),
     relativeHighFloorDb: z.number().nullish(),
     highBandSpreadDb: z.number().nullish(),
+    highBandWarning: z.boolean().optional(),
+    speechStartMs: z.number().nonnegative().optional(),
+    speechEndMs: z.number().nonnegative().optional(),
+    speechDropout: z.object({
+      startMs: z.number().nonnegative(),
+      endMs: z.number().nonnegative(),
+    }).optional(),
     mainsDiagnostics: z.array(mainsDiagnosticSchema).readonly().nullish(),
   }).nullable(),
 })

@@ -209,16 +209,20 @@ function best(energies) {
   const indices = energies.map((_, i) => i).sort((a, b) => energies[b] - energies[a])
   return { index: indices[0], power: energies[indices[0]], runner: energies[indices[1]] }
 }
-function decodeTones(audio, protocol = 'DTMF') {
+
+const DTMF_HOP_SECONDS = 0.01
+
+function decodeTones(audio) {
   const { samples: x, rate } = audio
   const n = Math.round(rate * 0.03)
-  const hop = Math.round(rate * 0.01)
+  const hop = Math.round(rate * DTMF_HOP_SECONDS)
   const tokens = []
   const freqs = [697, 770, 852, 941, 1209, 1336, 1477, 1633]
 
   let last = null
   let run = 0
   let emitted = null
+  let active = null
   for (let start = 0; start + n <= x.length; start += hop) {
     let energy = 0
     for (let j = 0; j < n; j++) energy += x[start + j] ** 2
@@ -243,14 +247,44 @@ function decodeTones(audio, protocol = 'DTMF') {
     else {
       last = token
       run = 1
+      active = null
     }
     if (run >= 5 && token !== emitted) {
-      if (token !== null)
-        tokens.push({ symbol: token, time: start / rate })
+      if (token !== null) {
+        active = { symbol: token, time: start / rate, start: start - (run - 1) * hop, end: start + n }
+        tokens.push(active)
+      }
       emitted = token
     }
+    if (active)
+      active.end = start + n
   }
-  return { protocol, sequence: tokens.map(t => t.symbol).join(''), tokens }
+  return tokens
+}
+
+function dtmfGroups(tokens) {
+  const groups = []
+  let group = []
+  for (const token of tokens) {
+    if (group.length && token.time - group.at(-1).time > 0.3) {
+      groups.push(group)
+      group = []
+    }
+    group.push(token)
+  }
+  groups.push(group)
+  // With no checksum, an isolated speech-like tone is not an identifier.
+  return groups.filter(group => group.length >= 2)
+}
+
+export function findDtmfRanges(samples) {
+  const rate = 8000
+  const hop = Math.round(rate * DTMF_HOP_SECONDS)
+  // The outer overlapping windows can straddle a tone's boundary. Keep
+  // their outer edges out of the mask so adjacent speech is preserved.
+  return dtmfGroups(decodeTones({ samples, rate })).flatMap(group =>
+    group.map(({ start, end }) => ({ start: start + hop, end: end - hop })),
+  )
 }
 function fleetCrc(word1, word2) {
   let parity = 0
@@ -466,20 +500,8 @@ export function decodeSignaling(windows) {
     for (const frame of decodeMdcAudio(audio).matches) add('MDC1200', `ID 0x${frame.unitHex}`)
     for (const frame of decodeFleetAudio(audio).matches)
       add('FleetSync', `${frame.fromFleet}-${frame.fromUnit}`)
-    const tokens = decodeTones(audio).tokens
-    let group = []
-    const flush = () => {
-      // With no checksum, an isolated speech-like tone is not an identifier.
-      if (group.length >= 2)
-        add('DTMF', group.map(t => t.symbol).join(''))
-      group = []
-    }
-    for (const token of tokens) {
-      if (group.length && token.time - group.at(-1).time > 0.3)
-        flush()
-      group.push(token)
-    }
-    flush()
+    for (const group of dtmfGroups(decodeTones(audio)))
+      add('DTMF', group.map(t => t.symbol).join(''))
   }
   return [...signals.values()]
 }

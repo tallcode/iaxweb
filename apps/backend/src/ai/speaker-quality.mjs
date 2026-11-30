@@ -1,5 +1,9 @@
-import { checkLocalInterference, quantile } from './speaker-quality-local.mjs'
+import { prepareQualityAnalysis } from './speaker-quality-analysis.mjs'
+import { detectSpeechDropout } from './speaker-quality-dropout.mjs'
+import { checkLocalInterference, checkLocalInterferenceV3, quantile } from './speaker-quality-local.mjs'
 import { detectMainsDiagnostics } from './speaker-quality-mains.mjs'
+import { detectQualityTone } from './speaker-quality-tone.mjs'
+import { hasMaskedSpeech } from './speaker-quality-voice.mjs'
 
 // Joint spectral and temporal quality checks for 8 kHz radio audio.
 const SAMPLE_RATE = 8000
@@ -72,6 +76,7 @@ function spectrumPlan(size, windowSize) {
 
 const shortSpectrum = spectrumPlan(FFT_SIZE, FRAME_SAMPLES)
 const longSpectrum = spectrumPlan(2048, 2048)
+const toneSpectrum = spectrumPlan(8192, 4096)
 
 function sumPower(power, from, to) {
   let sum = 0
@@ -104,7 +109,7 @@ function ratioDb(numerator, denominator) {
   return numerator > 0 && denominator > 0 ? 10 * Math.log10(numerator / denominator) : null
 }
 
-function noisePersistence(frames, sampleCount) {
+function noisePersistence(frames, sampleCount, percentile) {
   const upperVoice = quantile(frames.map(frame => frame.voice), 0.8)
   const reference = quantile(frames.filter(frame => frame.voice >= upperVoice).map(frame => frame.voice), 0.5)
   if (reference <= 0)
@@ -121,7 +126,7 @@ function noisePersistence(frames, sampleCount) {
     const floor = quantile(window.filter(frame => frame.voice <= quietVoice).map(frame => frame.floor), 0.5)
     scores.push(10 * Math.log10(Math.max(floor / reference, 1e-30)))
   }
-  return scores.length ? quantile(scores, 0.1) : null
+  return scores.length ? quantile(scores, percentile) : null
 }
 
 function wholeRecordSpread(frames, sampleCount) {
@@ -154,17 +159,21 @@ function wholeRecordSpread(frames, sampleCount) {
   return ratioDb(quantile(high, 0.9), quantile(high, 0.1))
 }
 
-function noiseMetrics(frames, sampleCount) {
+function noiseMetrics(frames, sampleCount, corroborateHiss = false) {
   const active = frames.filter(frame => frame.broad > 1e-15)
   if (!active.length)
     return { noisePersistenceDb: null, relativeHighFloorDb: null, highBandSpreadDb: null }
   const activeVoice = active.map(frame => frame.blockVoice)
   const floor = quantile(active.map(frame => frame.high), 0.2)
   const speech = quantile(activeVoice, 0.8) - quantile(activeVoice, 0.2)
+  const highBandSpreadDb = wholeRecordSpread(frames, sampleCount)
+  // A steady high-band floor tolerates some quiet windows in the reference,
+  // such as silence while the radio opens or closes.
+  const noisePercentile = corroborateHiss && highBandSpreadDb !== null && highBandSpreadDb <= HIGH_SPREAD_LIMIT_DB ? 1 / 3 : 0.1
   return {
-    noisePersistenceDb: noisePersistence(frames, sampleCount),
+    noisePersistenceDb: noisePersistence(frames, sampleCount, noisePercentile),
     relativeHighFloorDb: ratioDb(floor, speech),
-    highBandSpreadDb: wholeRecordSpread(frames, sampleCount),
+    highBandSpreadDb,
   }
 }
 
@@ -208,6 +217,7 @@ function measureSpectra(samples, frames) {
     for (let i = 0; i < average.length; i++) average[i] += power[i]
   }
   let toneProminenceDb = 0
+  let toneFrequencyHz = 0
   for (let i = 65; i <= 819; i++) {
     if (average[i] <= average[i - 1] || average[i] <= average[i + 1])
       continue
@@ -216,9 +226,13 @@ function measureSpectra(samples, frames) {
     neighbors.sort((a, b) => a - b)
     const median = (neighbors[9] + neighbors[10]) / 2
     // A pure tone can have a zero background. Keep the metric finite.
-    toneProminenceDb = Math.max(toneProminenceDb, 10 * Math.log10(average[i] / Math.max(median, 1e-30)))
+    const prominence = 10 * Math.log10(average[i] / Math.max(median, 1e-30))
+    if (prominence > toneProminenceDb) {
+      toneProminenceDb = prominence
+      toneFrequencyHz = i * SAMPLE_RATE / 2048
+    }
   }
-  return { highBandFraction, toneProminenceDb, highBandRolloffDb, highBandDynamicDb }
+  return { highBandFraction, toneProminenceDb, highBandRolloffDb, highBandDynamicDb, toneFrequencyHz }
 }
 
 function hasHighBandInterference({ highBandFraction, highBandRolloffDb, highBandDynamicDb }) {
@@ -234,7 +248,21 @@ function hasHiss({ noisePersistenceDb, relativeHighFloorDb, highBandSpreadDb }) 
       || (highBandSpreadDb !== null && highBandSpreadDb <= HIGH_SPREAD_LIMIT_DB))
 }
 
-function checkQuality(original, useLatest) {
+function hasCorroboratedHiss(metrics, samples, getReference) {
+  if (!hasHiss(metrics))
+    return false
+  const reference = getReference?.()
+  if (!reference || reference === samples)
+    return true
+  // Shorter speech regions lack some of the context that sets the original
+  // noise reference. Require both views to agree on persistent hiss.
+  const frames = []
+  for (let start = 0; start + FRAME_SAMPLES <= reference.length; start += HOP_SAMPLES)
+    frames.push(measureFrame(shortSpectrum(reference, start, false), start))
+  return hasHiss(noiseMetrics(frames, reference.length, true))
+}
+
+function checkQuality(original, version) {
   for (const value of original) {
     if (!Number.isFinite(value) || Math.abs(value) > 1)
       return { accepted: false, reason: 'invalid_audio' }
@@ -242,40 +270,70 @@ function checkQuality(original, useLatest) {
   if (original.length < MIN_SAMPLES)
     return { accepted: false, reason: 'insufficient_audio' }
 
-  // The quality analysis excludes half a second at each edge when it leaves
-  // a full second. Local event times and mains analysis refer to the original.
-  const edge = original.length >= MIN_SAMPLES + 2 * EDGE_SAMPLES ? EDGE_SAMPLES : 0
-  const samples = original.subarray(edge, original.length - edge)
+  // Older decisions retain their original edge clipping for historical retries.
+  const analysis = version === 3 ? prepareQualityAnalysis(original, shortSpectrum) : null
+  const edge = version !== 3 && original.length >= MIN_SAMPLES + 2 * EDGE_SAMPLES ? EDGE_SAMPLES : 0
+  const samples = analysis?.samples ?? original.subarray(edge, original.length - edge)
+  if (samples.length < MIN_SAMPLES)
+    return { accepted: false, reason: 'insufficient_audio' }
   let energy = 0
   for (const value of samples) energy += value * value
   if (energy === 0)
     return { accepted: false, reason: 'insufficient_audio' }
 
-  const frames = useLatest ? [] : null
-  const spectral = measureSpectra(samples, frames)
+  const frames = version === 1 ? null : []
+  const { toneFrequencyHz, ...spectral } = measureSpectra(samples, frames)
   const metrics = frames
-    ? { ...spectral, ...noiseMetrics(frames, samples.length), mainsDiagnostics: detectMainsDiagnostics(original) }
+    ? { ...spectral, ...noiseMetrics(frames, samples.length), mainsDiagnostics: detectMainsDiagnostics(analysis?.samples ?? original) }
     : spectral
-  if (metrics.toneProminenceDb > TONE_LIMIT_DB)
-    return { accepted: false, reason: 'interference_tone', metrics }
   const persistence = metrics.noisePersistenceDb ?? null
-  if (hasHighBandInterference(metrics) && (persistence === null || persistence > HIGH_BAND_PERSISTENCE_LIMIT_DB))
+  const highBand = hasHighBandInterference(metrics) && (persistence === null || persistence > HIGH_BAND_PERSISTENCE_LIMIT_DB)
+  if (analysis) {
+    metrics.highBandWarning = highBand
+    if (analysis.speechRegion) {
+      metrics.speechStartMs = analysis.speechRegion.start * 1000 / SAMPLE_RATE
+      metrics.speechEndMs = analysis.speechRegion.end * 1000 / SAMPLE_RATE
+    }
+  }
+  const hasTone = version === 3
+    ? detectQualityTone(samples, { frequencyHz: toneFrequencyHz, prominenceDb: metrics.toneProminenceDb }, toneSpectrum)
+    : metrics.toneProminenceDb > TONE_LIMIT_DB
+  if (hasTone)
+    return { accepted: false, reason: 'interference_tone', metrics }
+  if (analysis) {
+    // Keep the original sample clock for detecting repeated gap cadence.
+    const dropout = detectSpeechDropout(original, analysis.speechRegion)
+    if (dropout) {
+      metrics.speechDropout = {
+        startMs: dropout.start * 1000 / SAMPLE_RATE,
+        endMs: dropout.end * 1000 / SAMPLE_RATE,
+      }
+      return { accepted: false, reason: 'interference_dropout', metrics }
+    }
+  }
+  if (highBand && version !== 3)
     return { accepted: false, reason: 'interference_high_band', metrics }
   if (frames) {
-    if (hasHiss(metrics))
+    if (hasCorroboratedHiss(metrics, samples, analysis?.reference))
       return { accepted: false, reason: 'interference_hiss', metrics }
-    const reason = checkLocalInterference(original, frames, edge)
+    const reason = analysis ? checkLocalInterferenceV3(samples, frames) : checkLocalInterference(original, frames, edge)
     if (reason)
       return { accepted: false, reason, metrics }
   }
+  if (analysis && metrics.highBandFraction > HIGH_BAND_LIMIT && hasMaskedSpeech(analysis.reference(), metrics.relativeHighFloorDb))
+    return { accepted: false, reason: 'interference_masked_speech', metrics }
   return { accepted: true, metrics }
 }
 
 // Existing historical decisions continue to use the original quality rules.
 export function checkLegacySpeakerQuality(samples) {
-  return checkQuality(samples, false)
+  return checkQuality(samples, 1)
 }
 
 export function checkSpeakerQuality(samples) {
-  return checkQuality(samples, true)
+  return checkQuality(samples, 2)
+}
+
+export function checkSpeakerQualityV3(samples) {
+  return checkQuality(samples, 3)
 }

@@ -19,7 +19,7 @@ const reasons: Record<string, string> = {
 const statusMessage = computed(() => {
   const quality = props.quality
   if (quality?.status === 'passed')
-    return '语音质量良好'
+    return quality.metrics?.highBandWarning ? '语音可用，检测到较多高频能量' : '语音质量良好'
   const code = quality?.reason
   const reason = code ? audioInterferenceLabels.get(code) ?? reasons[code] : undefined
   if (quality?.status === 'skip')
@@ -29,12 +29,26 @@ const statusMessage = computed(() => {
   return reason ? `语音质量未知：${reason}。` : '暂无质量检查结果'
 })
 const message = computed(() => {
-  const mains = props.quality?.metrics?.mainsDiagnostics
-  if (!mains?.length)
+  const metrics = props.quality?.metrics
+  const notes = []
+  if (metrics?.speechStartMs != null && metrics.speechEndMs != null) {
+    const start = (metrics.speechStartMs / 1000).toFixed(2)
+    const end = (metrics.speechEndMs / 1000).toFixed(2)
+    notes.push(`检测到的语音范围为 ${start}～${end} 秒`)
+  }
+  if (metrics?.speechDropout) {
+    const start = (metrics.speechDropout.startMs / 1000).toFixed(2)
+    const end = (metrics.speechDropout.endMs / 1000).toFixed(2)
+    notes.push(`断续较明显的区间为 ${start}～${end} 秒`)
+  }
+  if (metrics?.mainsDiagnostics?.length) {
+    const frequencies = metrics.mainsDiagnostics.map(({ fundamentalHz }) => `${fundamentalHz} Hz`).join('、')
+    notes.push(`观察到与 ${frequencies} 工频相符的谱线`)
+  }
+  if (!notes.length)
     return statusMessage.value
-  const frequencies = mains.map(({ fundamentalHz }) => `${fundamentalHz} Hz`).join('、')
   const status = statusMessage.value.replace(/。$/, '')
-  return `${status}。观察到与 ${frequencies} 工频相符的谱线。`
+  return `${status}。${notes.join('。')}。`
 })
 </script>
 

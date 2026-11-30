@@ -95,7 +95,7 @@ export class AudioQualityService {
         worker.on('exit', () => this.worker === worker && this.recycle('check_failed'))
       }
       this.worker.ref()
-      this.worker.postMessage({ samples: job.samples, legacy: job.gateVersion === undefined })
+      this.worker.postMessage({ samples: job.samples, gateVersion: job.gateVersion })
     }
     catch { this.recycle('check_failed') }
   }
