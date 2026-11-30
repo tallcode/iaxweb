@@ -152,7 +152,7 @@ test('medium spelling still confirms an exact compact self before other sources'
   assert.equal(result.decision.steps.every(step => step.maxDistance === 0), true)
 })
 
-test('only high historical spelling may remove W from a literal GWL self', () => {
+test('high historical spelling supports the longer BG suffix after one omitted letter', () => {
   const turn = { id: 'current', text: 'CQ, CQ, CQ. This is BG5GWL, BG5GWL. We are local 555 with giving mark. Can you hear me? Over.' }
   const previous = { id: 'previous', text: 'CQ, CQ, CQ. This is BG5GWL, BG5GWL. Bravo Golf 5 Golf with Lima. Calling CQ, over.' }
   for (const confidence of ['medium', 'high'] as const) {
@@ -162,19 +162,76 @@ test('only high historical spelling may remove W from a literal GWL self', () =>
     }
     const prepared = prepareCallsignExtraction(raw, turn, [previous], schema)
     assert.ok(prepared)
-    // This candidate survives character/source validation. Its confidence,
-    // rather than a missing quote or malformed format, controls correction.
+    // The shorter spelling is valid evidence. Only high confidence permits
+    // the distance-one pass, which keeps the longer BG suffix.
     assert.equal(prepared.input.spellings.length, 1)
     assert.equal(prepared.input.spellings[0]?.callsign, 'BG5GL')
     assert.equal(prepared.input.spellings[0]?.confidence, confidence)
     const result = resolveCallsign(prepared)
-    assert.equal(result.callsign, confidence === 'high' ? 'BG5GL' : undefined)
+    assert.equal(result.callsign, confidence === 'high' ? 'BG5GWL' : undefined)
     assert.equal(result.algorithm, confidence === 'high' ? 'stage1_text' : undefined)
     const correction = result.decision.steps.find(step => step.source === 'spelling' && step.maxDistance === 1)
     assert.ok(correction)
     assert.equal(correction.comparisons[0]?.distance, 1)
     assert.deepEqual(correction.matched, confidence === 'high' ? ['BG5GL'] : [])
   }
+})
+
+test('one-letter length differences in high-confidence spelling use the prefix-specific suffix length', () => {
+  for (const prefix of ['BA', 'BB', 'BD', 'BE', 'BG', 'BH', 'BI', 'BY']) {
+    const shorter = `${prefix}5GX`
+    const longer = `${prefix}5GZX`
+    const expected = prefix === 'BA' || prefix === 'BY' ? shorter : longer
+    for (const [self, reference] of [[shorter, longer], [longer, shorter]] as const) {
+      const result = decide({
+        eligible: true,
+        hadSelf: true,
+        selves: [{ callsign: self, confidence: 'medium', kind: 'compact', spans: [] }],
+        spellings: [{ callsign: reference, confidence: 'high', kind: 'spelling', spans: [] }],
+        features: [],
+        signals: [],
+      })
+      assert.equal(result.callsign, expected, `${self} with ${reference}`)
+      assert.deepEqual(result.steps.at(-1)?.matched, [reference])
+      assert.equal(result.steps.at(-1)?.maxDistance, 1)
+    }
+  }
+})
+
+test('high spelling retains the reference for a same-length correction', () => {
+  const result = decide({
+    eligible: true,
+    hadSelf: true,
+    selves: [{ callsign: 'BA5GZX', confidence: 'medium', kind: 'compact', spans: [] }],
+    spellings: [{ callsign: 'BA5GZY', confidence: 'high', kind: 'spelling', spans: [] }],
+    features: [],
+    signals: [],
+  })
+  assert.equal(result.callsign, 'BA5GZY')
+  assert.equal(result.steps.at(-1)?.maxDistance, 1)
+})
+
+test('one-letter feature and tail corrections keep their reference regardless of suffix length', () => {
+  const self = 'BA5GX'
+  const reference = 'BA5GZX'
+  const raw = { selfCallsigns: [compact(self)], spelledCallsigns: [] }
+  const turn = { id: 'current', text: `这里是 ${self}。` }
+  assert.equal(resolve(raw, [feature(reference)], [], turn).callsign, reference)
+  assert.equal(resolve(raw, [], [tail(reference)], turn).callsign, reference)
+})
+
+test('two distinct near spellings remain ambiguous when both favor the same longer suffix', () => {
+  const result = decide({
+    eligible: true,
+    hadSelf: true,
+    selves: [{ callsign: A, confidence: 'medium', kind: 'compact', spans: [] }],
+    spellings: ['BG5GX', 'BG5GZ'].map(callsign => ({ callsign, confidence: 'high', kind: 'spelling', spans: [] })),
+    features: [],
+    signals: [],
+  })
+  assert.equal(result.callsign, null)
+  assert.equal(result.reason, 'unresolved_ambiguity')
+  assert.deepEqual(result.steps.find(step => step.source === 'spelling' && step.maxDistance === 1)?.matched, ['BG5GX', 'BG5GZ'])
 })
 
 test('medium near spelling does not block one-character feature or tail correction', () => {

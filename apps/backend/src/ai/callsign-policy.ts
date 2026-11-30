@@ -88,6 +88,16 @@ function callDistance(self: string, reference: string): number {
   return distance(self, isFull(self) ? reference : reference.slice(-self.length))
 }
 
+function selectSpellingCorrection(compact: string, spelled: string): string {
+  if (compact.length === spelled.length)
+    return spelled
+
+  // A one-letter length difference between valid full calls shares the
+  // prefix and district. BA and BY favor the two-letter suffix.
+  const preferShorter = compact.startsWith('BA') || compact.startsWith('BY')
+  return (spelled.length < compact.length) === preferShorter ? spelled : compact
+}
+
 export function decide(input: Input, options: DecisionOptions = {}): Decision {
   const self = highest(input.selves
     .filter(item => isFull(item.callsign) || isSuffix(item.callsign))
@@ -164,8 +174,13 @@ export function decide(input: Input, options: DecisionOptions = {}): Decision {
       }
       const matched = [...matches].sort()
       result.steps.push({ source: stage.source, maxDistance, matched, ambiguityBefore: ambiguity ? [...ambiguity].sort() : null, comparisons })
-      if (matched.length === 1)
-        return { ...result, callsign: matched[0]!, reason: `${origin}_${level}_with_${stage.source}` }
+      if (matched.length === 1) {
+        const reference = matched[0]!
+        const callsign = stage.source === 'spelling' && maxDistance === 1
+          ? selectSpellingCorrection(passAnchors[0]!.callsign, reference)
+          : reference
+        return { ...result, callsign, reason: `${origin}_${level}_with_${stage.source}` }
+      }
       if (matched.length > 1)
         ambiguity = matches
     }
