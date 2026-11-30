@@ -58,7 +58,10 @@ function markPageReady(routePath: string): void {
 </script>
 
 <template>
-  <div class="map-shell" :class="{ 'is-mobile': isMobile, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }">
+  <div
+    class="map-shell"
+    :class="{ 'is-mobile': isMobile, 'is-stats': isStatsPage, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }"
+  >
     <SiteHeader>
       <template #summary>
         <div class="header-summary" role="group" aria-label="节点状态" aria-live="polite">

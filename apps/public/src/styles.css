@@ -17,13 +17,7 @@
   }
 }
 
-#app {
-  min-height: 100%;
-}
-
 body {
-  min-height: 100%;
-  margin: 0;
   background: #0b1017;
 }
 
@@ -69,6 +63,14 @@ body {
     'header'
     'topology'
     'footer';
+}
+
+.map-shell.is-stats {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: auto;
+  overflow: visible;
 }
 
 .header-summary {

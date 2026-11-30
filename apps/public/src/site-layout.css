@@ -1,6 +1,7 @@
 :root {
   --site-background: radial-gradient(circle at 50% 10%, rgb(37 59 85 / 28%), transparent 42%), #0b1017;
 
+  height: 100%;
   color-scheme: dark;
   font-family:
     ui-sans-serif,
@@ -15,6 +16,19 @@
 
 * {
   box-sizing: border-box;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  margin: 0;
+}
+
+#app {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 .map-header {
@@ -89,12 +103,12 @@
 }
 
 .site-footer a {
-  color: #748398;
+  color: rgb(89 101 117 / 20%);
   font-size: 0.58rem;
   text-decoration: none;
 }
 
 .site-footer a:hover,
 .site-footer a:focus-visible {
-  color: #aeb8c6;
+  color: #596575;
 }

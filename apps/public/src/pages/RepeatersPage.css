@@ -1,17 +1,6 @@
 body {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 100vh;
-  min-block-size: 100dvh;
-  margin: 0;
   line-height: 1.5;
   background: var(--site-background);
-}
-
-#app {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
 }
 
 .map-header .page-nav {

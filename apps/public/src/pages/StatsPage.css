@@ -15,10 +15,8 @@
   --heat-8: color-mix(in srgb, var(--heat-6), var(--status-local) 70%);
   --heat-9: var(--status-local);
 
-  grid-area: topology;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  flex: 1;
+  min-width: 0;
 }
 
 .stats-content {
