@@ -1,11 +1,12 @@
-export const REPEATER_PROPERTY_IDS = ['frequency', 'offset', 'tone'] as const
+const REPEATER_DETAIL_IDS = ['frequency', 'offset', 'tone'] as const
 
-export interface RepeaterProperty {
+export type RepeaterProperty = {
   '@type': 'PropertyValue'
-  'propertyID': typeof REPEATER_PROPERTY_IDS[number]
   'name': string
-  'value': string
-}
+} & (
+  | { propertyID: typeof REPEATER_DETAIL_IDS[number], value: string }
+  | { propertyID: 'mode', value: string[] }
+)
 
 interface Repeater {
   '@type': 'Place'
@@ -26,11 +27,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isRepeaterProperty(value: unknown): value is RepeaterProperty {
-  return isRecord(value)
-    && value['@type'] === 'PropertyValue'
-    && typeof value.propertyID === 'string'
-    && (REPEATER_PROPERTY_IDS as readonly string[]).includes(value.propertyID)
-    && typeof value.name === 'string'
+  if (!isRecord(value) || value['@type'] !== 'PropertyValue' || typeof value.name !== 'string')
+    return false
+  if (value.propertyID === 'mode')
+    return Array.isArray(value.value) && value.value.every(mode => typeof mode === 'string')
+  return typeof value.propertyID === 'string'
+    && (REPEATER_DETAIL_IDS as readonly string[]).includes(value.propertyID)
     && typeof value.value === 'string'
 }
 

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { SiteLayout } from '../../../public/build/site-layout.js'
-import type { RepeaterList } from '../../../public/src/repeater-data.js'
+import type { RepeaterList, RepeaterProperty } from '../../../public/src/repeater-data.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -29,6 +29,7 @@ interface RepeaterInfo {
   frequency: string
   offset: string
   tone: string
+  modes: string[]
 }
 
 const REPEATER_CALLSIGNS = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR']
@@ -36,7 +37,7 @@ const REPEATER_ORDER = new Map(REPEATER_CALLSIGNS.map((callsign, index) => [call
 const REPEATER_PAGE = {
   path: '/repeaters',
   title: '浙江省业余无线电联网中继列表',
-  description: '查阅浙江省业余无线电联网中继台的呼号、工作频率、频差和亚音。',
+  description: '查阅浙江省业余无线电联网中继台的呼号、工作频率、频差、亚音和模式。',
 }
 
 const PUBLIC_PAGES: ReadonlyArray<{
@@ -83,7 +84,7 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   const repeaters = listRepeaters(options.nodeDefinitions)
   const metadata = renderRepeaterMetadata(repeaters)
   const repeaterHtml = replacePageMetadata(repeaterIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
-  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, metadata))
+  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, renderRepeaterMetadata(repeaters, true)))
   app.get(REPEATER_PAGE.path, repeaterPage)
   app.get(`${REPEATER_PAGE.path}/`, repeaterPage)
 
@@ -210,6 +211,7 @@ function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
     .map(([nodeId, definition]) => ({
       name: definition.NAME?.trim() || `节点 ${nodeId}`,
       ...parseRepeaterFrequency(definition.FREQ),
+      modes: definition.MODE ?? [],
     }))
     .sort((left, right) => {
       const leftRank = REPEATER_ORDER.get(left.name.toUpperCase()) ?? REPEATER_ORDER.size
@@ -218,21 +220,27 @@ function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
     })
 }
 
-function renderRepeaterMetadata(repeaters: RepeaterInfo[]): string {
+function renderRepeaterMetadata(repeaters: RepeaterInfo[], includeMode = false): string {
   const list: RepeaterList = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     'name': REPEATER_PAGE.title,
-    'itemListElement': repeaters.map(({ name, frequency, offset, tone }) => ({
-      '@type': 'Place',
-      'name': name,
-      'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}`,
-      'additionalProperty': [
+    'itemListElement': repeaters.map(({ name, frequency, offset, tone, modes }) => {
+      const additionalProperty: RepeaterProperty[] = [
         { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
         { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
         { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
-      ],
-    })),
+      ]
+      if (includeMode)
+        additionalProperty.push({ '@type': 'PropertyValue', 'propertyID': 'mode', 'name': '模式', 'value': modes })
+
+      return {
+        '@type': 'Place',
+        'name': name,
+        'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}${includeMode ? `，模式 ${modes.join('/') || '未配置'}` : ''}`,
+        additionalProperty,
+      }
+    }),
   }
   const metadata = JSON.stringify(list).replaceAll('<', '\\u003c')
   return `<script type="application/ld+json" id="repeater-list-data">${metadata}</script>`
@@ -284,7 +292,7 @@ ${items}
 `
 }
 
-function parseRepeaterFrequency(value = ''): Omit<RepeaterInfo, 'name'> {
+function parseRepeaterFrequency(value = ''): Pick<RepeaterInfo, 'frequency' | 'offset' | 'tone'> {
   const [frequency, offset, ...tones] = value
     .replace(/(\d)(MHz|Hz)\b/gi, '$1 $2')
     .replace(/\b(TSQ|CTCSS|DCS)(?=\d)/gi, '$1 ')

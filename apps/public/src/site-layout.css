@@ -1,5 +1,9 @@
 :root {
   --site-background: radial-gradient(circle at 50% 10%, rgb(37 59 85 / 28%), transparent 42%), #0b1017;
+  --tx-local-border: #d99132;
+  --tx-local-text: #ffd08d;
+  --tx-remote-border: #4b92e7;
+  --tx-remote-text: #a8d1ff;
 
   height: 100%;
   color-scheme: dark;

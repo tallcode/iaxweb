@@ -12,6 +12,7 @@ export interface NodeDefinition {
   GB?: string
   LINK?: string[]
   LOCATION?: PublicNodeStatus['LOCATION']
+  MODE?: string[]
   NAME?: string
   TYPE: NodeType
 }

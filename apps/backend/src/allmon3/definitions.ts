@@ -18,6 +18,9 @@ export function parseNodeDefinitions(value: unknown): NodeDefinitions {
     const freq = rawDefinition.FREQ
     if (freq !== undefined && typeof freq !== 'string')
       throw new Error(`config/nodes.json node ${node} has an invalid FREQ`)
+    const modes = rawDefinition.MODE
+    if (modes !== undefined && (!Array.isArray(modes) || !modes.every(mode => typeof mode === 'string' && mode.trim().length > 0)))
+      throw new Error(`config/nodes.json node ${node} must use a MODE array of non-empty strings`)
     const gb = rawDefinition.GB
     if (gb !== undefined && (typeof gb !== 'string' || !/^156\d{6}$/.test(gb)))
       throw new Error(`config/nodes.json node ${node} has an invalid GB`)
@@ -44,6 +47,7 @@ export function parseNodeDefinitions(value: unknown): NodeDefinitions {
       ...(freq ? { FREQ: freq } : {}),
       ...(gb ? { GB: gb } : {}),
       ...(location.data ? { LOCATION: location.data } : {}),
+      ...(modes ? { MODE: modes.map(mode => mode.trim()) } : {}),
       ...(name ? { NAME: name } : {}),
     }
   }

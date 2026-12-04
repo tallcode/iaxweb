@@ -57,12 +57,48 @@ body {
   outline-offset: 2px;
 }
 
+.repeater-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.45rem;
+}
+
 .repeater-name {
   margin: 0;
   overflow-wrap: anywhere;
   font-size: 0.85rem;
   font-weight: 650;
   line-height: 1.2;
+}
+
+.repeater-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repeater-mode {
+  padding: 0.14rem 0.45rem;
+  border: 1px solid #566475;
+  border-radius: 999px;
+  color: #bac7d7;
+  font-size: 0.7rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.repeater-mode[data-mode='FM' i] {
+  border-color: var(--tx-remote-border);
+  color: var(--tx-remote-text);
+}
+
+.repeater-mode[data-mode='C4FM' i] {
+  border-color: var(--tx-local-border);
+  color: var(--tx-local-text);
 }
 
 .repeater-details {
@@ -109,7 +145,24 @@ body {
   }
 }
 
+@media (width > 36rem) {
+  .repeater-card:has(.repeater-identity) {
+    grid-template-columns: minmax(11rem, 1fr) repeat(3, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+
+  .repeater-card:has(.repeater-identity) > .repeater-details {
+    grid-column: span 3;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: inherit;
+  }
+}
+
 @media (max-width: 36rem) {
+  .repeater-title-prefix {
+    display: none;
+  }
+
   .repeater-card {
     grid-template-columns: minmax(0, 1fr);
   }

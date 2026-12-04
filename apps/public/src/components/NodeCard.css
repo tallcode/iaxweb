@@ -47,7 +47,7 @@
 }
 
 .node.repeater.tx-local {
-  border-color: #d99132;
+  border-color: var(--tx-local-border);
   background: linear-gradient(rgb(61 43 22 / 96%), rgb(61 43 22 / 96%)), #0b1017;
   box-shadow:
     0 0 0 3px rgb(255 180 74 / 12%),
@@ -55,7 +55,7 @@
 }
 
 .node.repeater.tx-remote {
-  border-color: #4b92e7;
+  border-color: var(--tx-remote-border);
   background: linear-gradient(rgb(22 43 68 / 96%), rgb(22 43 68 / 96%)), #0b1017;
   box-shadow:
     0 0 0 3px rgb(98 168 255 / 12%),
@@ -274,11 +274,11 @@
 }
 
 .tx-local .tx-label {
-  color: #ffd08d;
+  color: var(--tx-local-text);
 }
 
 .tx-remote .tx-label {
-  color: #a8d1ff;
+  color: var(--tx-remote-text);
 }
 
 .tx-system .tx-label {

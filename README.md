@@ -44,6 +44,7 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
   "1001": {
     "NAME": "示例中继节点",
     "TYPE": "REPEATER",
+    "MODE": ["FM", "C4FM"],
     "GB": "156330106",
     "LOCATION": { "lat": 30.25, "lon": 120.1 },
     "LINK": ["1000"]
@@ -54,6 +55,7 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 - `AUDIO: true` 启用该节点的实时音频订阅。公开站在已启用音频的 HUB 卡片上显示播放按钮。
 - `AI: true` 启用该节点的 AI 值机员，同时需要 `AUDIO: true` 和对应的 [AI 配置](#ai-与记录管理)。
 - 地图优先使用 `LOCATION` 中的 WGS84 经纬度。省略 `LOCATION` 时，按 `GB` 使用县区内部中心。
+- `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`，仅在 `/repeaters` 列表显示。
 
 ### 本地启动
 
