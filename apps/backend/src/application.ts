@@ -1,3 +1,4 @@
+import type { RepeaterEvent } from '../../public/src/repeater-data.js'
 import type { NodeDefinitions } from './allmon3/index.js'
 import type { AiConfig, AppConfig } from './config.js'
 import type { SpotEvent } from './spots/spot-store.js'
@@ -24,6 +25,7 @@ import { registerStaticRoutes } from './http/static-routes.js'
 import { registerWebSocketRoutes } from './http/websocket-routes.js'
 import { RecordRepository } from './records/record-repository.js'
 import { StatsCache } from './records/stats-cache.js'
+import { loadRepeaterEvents } from './repeater-events.js'
 import { SpotStore } from './spots/spot-store.js'
 
 interface ApplicationOptions {
@@ -145,10 +147,19 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     ...(spotStore ? { spotStore } : {}),
   })
   app.register(registerWebSocketRoutes, { currentSnapshot: () => allmon3.currentSnapshot, streams })
+
+  let repeaterEvents: RepeaterEvent[] = []
+  try {
+    repeaterEvents = loadRepeaterEvents(repositoryRoot)
+  }
+  catch (error) {
+    app.log.warn({ err: error }, 'Unable to load repeater events')
+  }
   app.register(registerStaticRoutes, {
     adminRoot: resolve(repositoryRoot, 'apps/admin/dist'),
     nodeDefinitions,
     publicRoot: resolve(repositoryRoot, 'apps/public/dist'),
+    repeaterEvents,
     ...(config.publicSiteUrl ? { publicSiteUrl: config.publicSiteUrl } : {}),
   })
 

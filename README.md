@@ -57,6 +57,8 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 - 地图优先使用 `LOCATION` 中的 WGS84 经纬度。省略 `LOCATION` 时，按 `GB` 使用县区内部中心。
 - `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`，仅在 `/repeaters` 列表显示。
 
+可在 `config/events.json` 中维护中继大事记。文件是 JSON 数组，每条包含 `date`（`YYYY-MM-DD`）和 `description`（中文事件说明）。`/repeaters` 会自动按日期从新到旧显示。缺少该文件或数组为空时，页面隐藏大事记。修改后重启后端生效。Docker 部署时将文件放在宿主机的 `config/` 目录。
+
 ### 本地启动
 
 首次开发先构建两套前端，因为后端在启动时会加载它们的 HTML。删除 `dist` 后也需要重建一次。

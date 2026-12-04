@@ -6,4 +6,5 @@ data/
 /experiments/
 /models/*.onnx
 config/*
+!config/events.json
 .DS_Store

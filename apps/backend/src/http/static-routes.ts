@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { SiteLayout } from '../../../public/build/site-layout.js'
-import type { RepeaterList, RepeaterProperty } from '../../../public/src/repeater-data.js'
+import type { RepeaterEvent, RepeaterList, RepeaterProperty } from '../../../public/src/repeater-data.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -12,6 +12,7 @@ interface StaticRoutesOptions {
   nodeDefinitions: NodeDefinitions
   publicRoot: string
   publicSiteUrl?: string
+  repeaterEvents?: readonly RepeaterEvent[]
 }
 
 interface WildcardParams {
@@ -84,7 +85,10 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   const repeaters = listRepeaters(options.nodeDefinitions)
   const metadata = renderRepeaterMetadata(repeaters)
   const repeaterHtml = replacePageMetadata(repeaterIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
-  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, renderRepeaterMetadata(repeaters, true)))
+  const repeaterMarkup = [renderRepeaterMetadata(repeaters, true)]
+  if (options.repeaterEvents?.length)
+    repeaterMarkup.push(renderJsonScript('repeater-events-data', 'application/json', options.repeaterEvents))
+  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, repeaterMarkup.join('\n  ')))
   app.get(REPEATER_PAGE.path, repeaterPage)
   app.get(`${REPEATER_PAGE.path}/`, repeaterPage)
 
@@ -205,6 +209,11 @@ function escapeMarkup(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
+function renderJsonScript(id: string, type: string, data: RepeaterList | readonly RepeaterEvent[]): string {
+  const json = JSON.stringify(data).replaceAll('<', '\\u003c')
+  return `<script type="${type}" id="${id}">${json}</script>`
+}
+
 function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
   return Object.entries(definitions)
     .filter(([, definition]) => definition.TYPE === 'REPEATER')
@@ -242,8 +251,7 @@ function renderRepeaterMetadata(repeaters: RepeaterInfo[], includeMode = false):
       }
     }),
   }
-  const metadata = JSON.stringify(list).replaceAll('<', '\\u003c')
-  return `<script type="application/ld+json" id="repeater-list-data">${metadata}</script>`
+  return renderJsonScript('repeater-list-data', 'application/ld+json', list)
 }
 
 function renderRepeaterPage(repeaters: RepeaterInfo[], siteLayout: SiteLayout): string {

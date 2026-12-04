@@ -22,6 +22,11 @@ export interface RepeaterList {
   'itemListElement': Repeater[]
 }
 
+export interface RepeaterEvent {
+  date: string
+  description: string
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -63,5 +68,23 @@ export function parseRepeaterList(text: string): RepeaterList | undefined {
   }
   catch {
     return undefined
+  }
+}
+
+function isRepeaterEvent(value: unknown): value is RepeaterEvent {
+  return isRecord(value)
+    && typeof value.date === 'string'
+    && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    && typeof value.description === 'string'
+    && value.description.trim().length > 0
+}
+
+export function parseRepeaterEvents(text: string): RepeaterEvent[] {
+  try {
+    const events: unknown = JSON.parse(text)
+    return Array.isArray(events) ? events.filter(isRepeaterEvent) : []
+  }
+  catch {
+    return []
   }
 }

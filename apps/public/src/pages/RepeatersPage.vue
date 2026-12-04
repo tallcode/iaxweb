@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { RepeaterList } from '../repeater-data'
+import type { RepeaterEvent, RepeaterList } from '../repeater-data'
 import { computed } from 'vue'
 import { SiteFooter, SiteHeader } from '../components/site-layout'
 
 const props = defineProps<{
   title: string
   repeaters: RepeaterList['itemListElement']
+  events: RepeaterEvent[]
 }>()
 
 const shortTitle = '联网中继列表'
@@ -19,6 +20,11 @@ const rows = computed(() => props.repeaters.map(({ name, additionalProperty }) =
     details: additionalProperty.filter(property => property.propertyID !== 'mode'),
   }
 }))
+
+function formatEventDate(date: string): string {
+  const [year, month, day] = date.split('-')
+  return `${year}年${month}月${day}日`
+}
 </script>
 
 <template>
@@ -54,6 +60,17 @@ const rows = computed(() => props.repeaters.map(({ name, additionalProperty }) =
     <p v-else class="repeater-empty">
       暂无中继台资料
     </p>
+    <section v-if="events.length" class="repeater-timeline" aria-labelledby="repeater-timeline-title">
+      <h2 id="repeater-timeline-title">
+        中继大事记
+      </h2>
+      <ol class="repeater-timeline-list" role="list">
+        <li v-for="(event, index) in events" :key="index" class="repeater-timeline-event">
+          <time :datetime="event.date">{{ formatEventDate(event.date) }}</time>
+          <p>{{ event.description }}</p>
+        </li>
+      </ol>
+    </section>
   </main>
   <SiteFooter />
 </template>
