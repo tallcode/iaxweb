@@ -50,7 +50,7 @@ function formatEventDate(date: string): string {
               :key="property.propertyID"
               :class="{ 'repeater-frequency': property.propertyID === 'frequency' }"
             >
-              <dt>{{ property.name }}</dt>
+              <dt>{{ property.propertyID === 'frequency' ? '下行频率' : property.name }}</dt>
               <dd>{{ property.value }}</dd>
             </div>
           </dl>
@@ -59,6 +59,11 @@ function formatEventDate(date: string): string {
     </ul>
     <p v-else class="repeater-empty">
       暂无中继台资料
+    </p>
+    <p v-if="rows.length" class="repeater-note">
+      * 下行频率即用户电台的接收频率。上行频率（用户电台发射频率）= 下行频率 + 表中频差（保留正负号）。<br>
+      * TSQ 表示 FM 收发均需启用亚音（CTCSS），亚音频率以表中标注为准。<br>
+      * 用 FM 接收 C4FM/FM 双模式中继时，启用接收亚音可避免接收机因 C4FM 信号而误开静噪门。
     </p>
     <section v-if="events.length" class="repeater-timeline" aria-labelledby="repeater-timeline-title">
       <h2 id="repeater-timeline-title">

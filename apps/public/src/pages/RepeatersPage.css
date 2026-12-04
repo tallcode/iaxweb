@@ -127,10 +127,18 @@ body {
   font-weight: 600;
 }
 
-.repeater-empty {
-  margin: 0;
+.repeater-empty,
+.repeater-note {
   color: #96a4b7;
   font-size: 0.75rem;
+}
+
+.repeater-empty {
+  margin: 0;
+}
+
+.repeater-note {
+  margin: 0.75rem 0 0;
 }
 
 .repeater-timeline {
