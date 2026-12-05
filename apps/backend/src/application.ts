@@ -64,8 +64,9 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
       })
     : undefined
   const natsAudio = new Map<string, NatsAudioService>()
+  const publicAudioSources = new Map<string, NatsAudioService>()
   const streams = new PublicStreams({
-    audioSources: natsAudio,
+    audioSources: publicAudioSources,
     hasAiListener: nodeId => aiNodeIds.includes(nodeId),
     ...(spotPublishingEnabled ? { recentSpots: () => recordRepository?.recentSpots() ?? [] } : {}),
     spotPublishingEnabled,
@@ -89,24 +90,31 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     : undefined
 
   for (const [nodeId, definition] of Object.entries(nodeDefinitions)) {
-    if (definition.AUDIO !== true)
+    const publicAudioEnabled = definition.AUDIO === true
+    if (!publicAudioEnabled && definition.AI !== true)
       continue
-    natsAudio.set(nodeId, new NatsAudioService({
+    const source = new NatsAudioService({
       config: config.nats,
       nodeId,
       onAudio: (data) => {
-        streams.publishAudio(nodeId, data, true)
+        if (publicAudioEnabled)
+          streams.publishAudio(nodeId, data, true)
         aiService?.pushFrame(nodeId, data)
       },
       onEvent: (text) => {
-        streams.publishAudio(nodeId, text, false)
+        if (publicAudioEnabled)
+          streams.publishAudio(nodeId, text, false)
         aiService?.onEvent(nodeId, text)
       },
       onState: (state) => {
-        streams.publishAudioState(nodeId, state, allmon3.currentSnapshot)
+        if (publicAudioEnabled)
+          streams.publishAudioState(nodeId, state, allmon3.currentSnapshot)
         aiService?.onState(nodeId, state)
       },
-    }))
+    })
+    natsAudio.set(nodeId, source)
+    if (publicAudioEnabled)
+      publicAudioSources.set(nodeId, source)
   }
 
   const app = Fastify({ bodyLimit: 16_384, logger: true })

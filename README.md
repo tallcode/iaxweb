@@ -52,8 +52,8 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 }
 ```
 
-- `AUDIO: true` 启用该节点的实时音频订阅。公开站在已启用音频的 HUB 卡片上显示播放按钮。
-- `AI: true` 启用该节点的 AI 值机员，同时需要 `AUDIO: true` 和对应的 [AI 配置](#ai-与记录管理)。
+- `AUDIO: true` 开放该节点的网页实时收听。公开站在已开放收听的 HUB 卡片上显示播放按钮。
+- `AI: true` 启用该节点的 AI 值机员，需填写对应的 [AI 配置](#ai-与记录管理)。两个开关独立，任意一项为 `true` 时，后端订阅该节点的音频。两项默认均为关闭。
 - 地图优先使用 `LOCATION` 中的 WGS84 经纬度。省略 `LOCATION` 时，按 `GB` 使用县区内部中心。
 - `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`，仅在 `/repeaters` 列表显示。
 
@@ -129,7 +129,7 @@ docker run -d --name iaxweb \
 
 ### 语音转写和呼号识别
 
-为需要识别的节点同时设置 `"AUDIO": true` 和 `"AI": true`，并在 `.env` 配置 `AI_ASR_API_KEY`。只需要转写时，设置 `AI_LLM_ENABLED=false`。
+为需要识别的节点设置 `"AI": true`，并在 `.env` 配置 `AI_ASR_API_KEY`。`"AUDIO": false` 时，AI 仍可在后台识别，网页收听关闭。只需要转写时，设置 `AI_LLM_ENABLED=false`。
 
 启用呼号识别时，另设 `AI_LLM_API_KEY`，并在实际运行环境准备 simple 提示词和 Schema。ASR 和 LLM 的端点与模型可分别配置。 [环境变量示例](.env.example)
 

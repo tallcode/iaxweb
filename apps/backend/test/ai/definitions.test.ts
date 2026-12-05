@@ -17,11 +17,15 @@ test('allows AI false without audio', () => {
   assert.equal(definitions['1901']?.AI, false)
 })
 
-test('rejects AI without AUDIO', () => {
-  assert.throws(
-    () => parseNodeDefinitions({ 1900: { AI: true, TYPE: 'HUB' } }),
-    /must have AUDIO true to enable AI/,
-  )
+test('allows AI with public audio disabled or omitted', () => {
+  const definitions = parseNodeDefinitions({
+    1900: { AI: true, AUDIO: false, TYPE: 'HUB' },
+    1901: { AI: true, TYPE: 'HUB' },
+  })
+  assert.deepEqual(definitions, {
+    1900: { AI: true, AUDIO: false, TYPE: 'HUB' },
+    1901: { AI: true, TYPE: 'HUB' },
+  })
 })
 
 test('rejects a non-boolean AI flag', () => {

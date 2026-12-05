@@ -226,6 +226,30 @@ test('includes the static AI flag in public snapshots', () => {
   })
 })
 
+test('uses local AI and audio switches in the public snapshot', () => {
+  const details = new Map<string, NodeStatus>([
+    ['1900', { AI: false, AUDIO: true }],
+    ['1901', { AI: false, AUDIO: true }],
+    ['1902', { AI: true, AUDIO: true }],
+  ])
+  const snapshot = buildSnapshot(new Set(details.keys()), details, {}, {
+    1900: { AI: true, AUDIO: false, TYPE: 'HUB' },
+    1901: { AI: true, TYPE: 'HUB' },
+  })
+  const publicSnapshot = publicStatusSnapshot(snapshot, new Map([
+    ['1900', 1],
+    ['1901', 1],
+    ['1902', 1],
+  ]))
+
+  assert.deepEqual(Object.entries(publicSnapshot).map(([nodeId, { AI, AUDIO, LISTENERS }]) =>
+    [nodeId, AI, AUDIO, LISTENERS]), [
+    ['1900', true, false, undefined],
+    ['1901', true, undefined, undefined],
+    ['1902', undefined, undefined, undefined],
+  ])
+})
+
 test('adds listener counts to audio nodes in the public snapshot', () => {
   const snapshot: StatusSnapshot = {
     1800: { AUDIO: true, TYPE: 'HUB' },

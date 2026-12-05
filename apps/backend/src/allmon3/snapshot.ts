@@ -13,10 +13,11 @@ export function buildSnapshot(
   const nodes = [...expectedNodes].sort((left, right) => Number(left) - Number(right))
   for (const node of nodes) {
     const definition = definitions[node]
-    const detail = details.get(node)
+    // The audio and AI switches come from the local configuration.
+    const { AI: _ai, AUDIO: _audio, ...detail } = details.get(node) ?? {}
     snapshot[node] = {
       ...defaultNodeStatus(node, definition),
-      ...(detail ?? {}),
+      ...detail,
       ...definitionFields(definition),
       // Node coordinates come from the local configuration.
       LOCATION: definition?.LOCATION,
