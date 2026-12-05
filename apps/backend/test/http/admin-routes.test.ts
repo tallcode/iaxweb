@@ -9,6 +9,7 @@ import fastifyCookie from '@fastify/cookie'
 import Fastify from 'fastify'
 import { AdminAuth, hashPassword } from '../../src/admin/auth.js'
 import { LoginRateLimiter } from '../../src/admin/login-rate-limiter.js'
+import { AudioRuntime } from '../../src/gateway/audio-runtime.js'
 import { registerAdminRoutes } from '../../src/http/admin-routes.js'
 import { RecordRepository } from '../../src/records/record-repository.js'
 import { RecordingStore } from '../../src/records/recording-store.js'
@@ -322,6 +323,86 @@ test('admin routes report disabled persistence without parsing a request body', 
   const response = await app.inject({ method: 'POST', url: '/login' })
   assert.equal(response.statusCode, 503)
   assert.equal(response.body, 'Persistence is disabled')
+})
+
+test('only administrators can pause or restore configured audio features', async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'iaxweb-admin-audio-'))
+  context.after(() => rmSync(directory, { force: true, recursive: true }))
+  const usersFile = join(directory, 'admin.json')
+  writeFileSync(usersFile, JSON.stringify({ users: [{ username: 'admin', passwordHash: hashPassword('secret') }] }))
+  const auth = new AdminAuth(usersFile, join(directory, 'sessions.json'))
+  await auth.createUser('editor', 'secret', 'editor')
+  await auth.createUser('viewer', 'secret', 'viewer')
+
+  const nodeDefinitions = {
+    1900: { NAME: '测试 HUB', TYPE: 'HUB', AI: true, AUDIO: false },
+    1901: { NAME: '测试中继', TYPE: 'REPEATER', AI: true, AUDIO: true },
+  } as const
+  const audioRuntime = new AudioRuntime({
+    aiService: undefined,
+    config: { servers: ['nats://127.0.0.1:4222'], subjectRoot: 'fixture.audio' },
+    currentSnapshot: () => undefined,
+    nodeDefinitions,
+    spotPublishingEnabled: false,
+  })
+  const repository = new RecordRepository(':memory:')
+  context.after(() => repository.close())
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyCookie)
+  await app.register(registerAdminRoutes, {
+    adminAuth: auth,
+    audioRuntime,
+    loginRateLimiter: new LoginRateLimiter(),
+    prefix: '/api/admin',
+    recordingsDirectory: directory,
+    recordRepository: repository,
+    sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
+  })
+
+  const url = '/api/admin/audio'
+  const nodeUrl = `${url}/1900`
+  const pause = { aiEnabled: false }
+  assert.equal((await app.inject({ url })).statusCode, 401)
+  assert.equal((await app.inject({ method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 401)
+  for (const username of ['editor', 'viewer']) {
+    const token = await auth.login(username, 'secret')
+    assert.ok(token)
+    const headers = { cookie: `admin_token=${token}` }
+    assert.equal((await app.inject({ headers, url })).statusCode, 403)
+    assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 403)
+  }
+
+  const token = await auth.login('admin', 'secret')
+  assert.ok(token)
+  const headers = { cookie: `admin_token=${token}` }
+  const original = {
+    id: '1900',
+    name: '测试 HUB',
+    audioConfigured: false,
+    aiConfigured: true,
+    audioEnabled: false,
+    aiEnabled: true,
+    connected: false,
+  }
+  const initial = await app.inject({ headers, url })
+  assert.equal(initial.statusCode, 200)
+  assert.equal(initial.headers['cache-control'], 'no-store')
+  assert.deepEqual(initial.json(), { items: [original] })
+  for (const payload of [{}, { aiEnabled: 'false' }, { audioEnabled: 1 }, { aiEnabled: false, audioConfigured: true }])
+    assert.equal((await app.inject({ headers, method: 'PATCH', payload, url: nodeUrl })).statusCode, 400)
+  const locked = await app.inject({ headers, method: 'PATCH', payload: { aiEnabled: false, audioEnabled: true }, url: nodeUrl })
+  assert.equal(locked.statusCode, 409)
+  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original] })
+  for (const id of ['1901', '9999'])
+    assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: `${url}/${id}` })).statusCode, 404)
+
+  const paused = await app.inject({ headers, method: 'PATCH', payload: pause, url: nodeUrl })
+  assert.equal(paused.statusCode, 200)
+  assert.deepEqual(paused.json(), { ...original, aiEnabled: false })
+  const restored = await app.inject({ headers, method: 'PATCH', payload: { aiEnabled: true }, url: nodeUrl })
+  assert.equal(restored.statusCode, 200)
+  assert.deepEqual(restored.json(), original)
 })
 
 test('editors can edit fields but only administrators can annotate or delete', async (context) => {

@@ -20,9 +20,14 @@ const filters = ref<InstanceType<typeof RecordFilters>>()
 <template>
   <div class="min-h-dvh bg-slate-950 text-slate-100">
     <AdminPageHeader title="记录管理" :username="username" :logging-out="loggingOut" :disabled="controlsDisabled" @logout="logout">
-      <RouterLink v-if="isAdministrator" to="/users" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-        用户管理
-      </RouterLink>
+      <div v-if="isAdministrator" class="flex items-center gap-2.5 sm:gap-4">
+        <RouterLink to="/users" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
+          用户管理
+        </RouterLink>
+        <RouterLink to="/audio" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
+          音频管理
+        </RouterLink>
+      </div>
     </AdminPageHeader>
     <main :inert="loggingOut" class="records-main mx-auto flex min-h-dvh w-full max-w-screen-2xl flex-col px-4 sm:px-6 lg:px-8">
       <RecordFilters ref="filters" />

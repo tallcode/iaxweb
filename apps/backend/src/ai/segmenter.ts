@@ -140,9 +140,8 @@ export class NodeSegmenter {
       this.stop()
   }
 
-  // Called when the node goes offline (e.g. NATS disconnect).
-  reset(): void {
-    this.discardRecording('offline')
+  reset(reason: 'offline' | 'reset' = 'offline'): void {
+    this.discardRecording(reason)
     this.clearPending()
     this.lastTimestamp = null
   }

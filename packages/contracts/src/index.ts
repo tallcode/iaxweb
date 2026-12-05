@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type {
+  adminAudioNodeSchema,
   adminRecordPageSchema,
   adminSessionSchema,
   adminUsersPageSchema,
@@ -16,12 +17,15 @@ import type {
   speakerRecognitionSchema,
   spotEventSchema,
   statusStreamMessageSchema,
+  updateAdminAudioSchema,
   updateUserSchema,
 } from './schemas.js'
 
 export type TransmitSource = Exclude<PublicNodeStatus['TX_SOURCE'], undefined>
 export type NodeType = NonNullable<PublicNodeStatus['TYPE']>
 export type AdminRole = AdminSession['role']
+export type AdminAudioNode = z.output<typeof adminAudioNodeSchema>
+export type UpdateAdminAudioInput = z.output<typeof updateAdminAudioSchema>
 export type AdminSession = z.output<typeof adminSessionSchema>
 export type AdminUsersPage = z.output<typeof adminUsersPageSchema>
 export type PublicConnectionStatus = NonNullable<PublicNodeStatus['CONNS']>[string]
@@ -63,10 +67,13 @@ export {
   REVIEW_CALLSIGN_REQUIRED_MESSAGE,
 } from './callsign.js'
 export {
+  adminAudioNodeSchema,
+  adminAudioPageSchema,
   adminRecordPageSchema,
   adminSessionSchema,
   adminUsersPageSchema,
   AUDIO_INTERFERENCE_REASONS,
+  AUDIO_PLAYBACK_DISABLED,
   AUDIO_QUALITY_GATE_VERSION,
   audioQualitySchema,
   audioStateSchema,
@@ -85,6 +92,7 @@ export {
   spotEventSchema,
   spotHistorySchema,
   statusStreamMessageSchema,
+  updateAdminAudioSchema,
   updateUserSchema,
   WEBSOCKET_VERIFICATION_FAILED,
   webSocketChallengeSchema,

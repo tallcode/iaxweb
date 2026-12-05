@@ -13,6 +13,20 @@ export const adminSessionSchema = z.object({
   system: z.boolean().optional(),
 })
 export const adminUsersPageSchema = z.object({ items: z.array(adminSessionSchema) })
+export const adminAudioNodeSchema = z.object({
+  id: publicNodeIdSchema,
+  name: nonempty,
+  audioConfigured: z.boolean(),
+  aiConfigured: z.boolean(),
+  audioEnabled: z.boolean(),
+  aiEnabled: z.boolean(),
+  connected: z.boolean(),
+})
+export const adminAudioPageSchema = z.object({ items: z.array(adminAudioNodeSchema) })
+export const updateAdminAudioSchema = z.strictObject({
+  audioEnabled: z.boolean().optional(),
+  aiEnabled: z.boolean().optional(),
+}).refine(value => value.audioEnabled !== undefined || value.aiEnabled !== undefined)
 export const loginSchema = z.object({ username: nonempty, password: nonempty })
 export const manualCallsignSchema = z.object({
   callsign: z.string().trim().toUpperCase().regex(MANUAL_CALLSIGN_PATTERN).nullable(),
@@ -58,6 +72,7 @@ export const audioStateSchema = z.object({
   listeners: z.number().int().nonnegative().optional(),
 })
 const webSocketNonce = z.string().regex(/^[0-9a-f]{32}$/)
+export const AUDIO_PLAYBACK_DISABLED = 'Audio playback disabled'
 export const WEBSOCKET_VERIFICATION_FAILED = 'Verification failed'
 export const webSocketChallengeSchema = z.object({ type: z.literal('challenge'), nonce: webSocketNonce })
 export const webSocketVerifySchema = z.object({ type: z.literal('verify'), proof: z.string().regex(/^[0-9a-f]{8}$/) })

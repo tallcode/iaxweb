@@ -11,6 +11,7 @@ import { NodeSegmenter } from './segmenter.js'
 const MAX_QUEUE_DEPTH = 10
 
 interface NodeAiRuntime {
+  recognitionAbort: AbortController | undefined
   queue: SerialQueue
   segmenter: NodeSegmenter
   store: SegmentStore
@@ -32,6 +33,7 @@ export class AiService {
     this.recognition = new SegmentRecognition(options)
     for (const nodeId of nodeIds) {
       this.nodes.set(nodeId, {
+        recognitionAbort: new AbortController(),
         queue: new SerialQueue(MAX_QUEUE_DEPTH, () => {
           console.warn(`${logTimestamp()} [${nodeId}]: AI 任务积压，丢弃最旧任务`)
         }),
@@ -54,6 +56,22 @@ export class AiService {
     return this.nodes.has(nodeId)
   }
 
+  setEnabled(nodeId: string, enabled: boolean): void {
+    const runtime = this.nodes.get(nodeId)
+    if (this.stopped || !runtime)
+      return
+    if (enabled) {
+      runtime.recognitionAbort ??= new AbortController()
+    }
+    else if (runtime.recognitionAbort) {
+      const { recognitionAbort } = runtime
+      runtime.recognitionAbort = undefined
+      runtime.queue.clear()
+      runtime.segmenter.reset('reset')
+      recognitionAbort.abort()
+    }
+  }
+
   // Recent segment records of a node, for unified management and downstream
   // consumers (log search, future UI/NATS export, tests).
   segments(nodeId: string): SegmentRecord[] {
@@ -61,10 +79,11 @@ export class AiService {
   }
 
   pushFrame(nodeId: string, data: Uint8Array): void {
-    if (this.stopped)
+    const runtime = this.nodes.get(nodeId)
+    if (this.stopped || !runtime?.recognitionAbort)
       return
     try {
-      this.nodes.get(nodeId)?.segmenter.pushFrame(data)
+      runtime.segmenter.pushFrame(data)
     }
     catch (error) {
       // Must never throw into the audio relay loop.
@@ -76,10 +95,8 @@ export class AiService {
   // events subject; iaxmon does not republish state events for speaking
   // changes (see iaxmon NATS.md).
   onEvent(nodeId: string, text: string): void {
-    if (this.stopped)
-      return
     const runtime = this.nodes.get(nodeId)
-    if (!runtime)
+    if (this.stopped || !runtime?.recognitionAbort)
       return
 
     let event: { duration_ms?: unknown, timestamp?: unknown, type?: unknown }
@@ -112,12 +129,10 @@ export class AiService {
   }
 
   onState(nodeId: string, state: AudioStateEvent): void {
-    if (this.stopped)
+    const runtime = this.nodes.get(nodeId)
+    if (this.stopped || !runtime?.recognitionAbort)
       return
     try {
-      const runtime = this.nodes.get(nodeId)
-      if (!runtime)
-        return
       if (!state.online) {
         runtime.segmenter.reset()
         return
@@ -140,9 +155,10 @@ export class AiService {
 
   private enqueue(nodeId: string, segment: ClosedSegment): void {
     const runtime = this.nodes.get(nodeId)
-    if (!runtime || this.stopped)
+    const signal = runtime?.recognitionAbort?.signal
+    if (this.stopped || !runtime || !signal)
       return
-    runtime.queue.add(() => this.recognition.process(nodeId, runtime.store, segment))
+    runtime.queue.add(() => this.recognition.process(nodeId, runtime.store, segment, signal))
   }
 
   private logDiscard(nodeId: string, reason: DiscardReason, durationMs: number, _minMs?: number): void {

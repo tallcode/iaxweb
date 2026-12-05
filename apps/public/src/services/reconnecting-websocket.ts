@@ -1,4 +1,4 @@
-import { computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketChallengeSchema } from '@iaxweb/contracts'
+import { AUDIO_PLAYBACK_DISABLED, computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketChallengeSchema } from '@iaxweb/contracts'
 
 export interface SocketLike extends EventTarget {
   binaryType?: BinaryType
@@ -111,7 +111,7 @@ export class ReconnectingWebSocket {
       this.socket = null
 
       const { code, reason } = event as CloseEvent
-      if (code === 1008 && reason === WEBSOCKET_VERIFICATION_FAILED) {
+      if (code === 1008 && (reason === WEBSOCKET_VERIFICATION_FAILED || reason === AUDIO_PLAYBACK_DISABLED)) {
         this.active = false
         this.onExhausted()
         return

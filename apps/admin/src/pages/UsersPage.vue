@@ -51,9 +51,14 @@ function confirmDelete(username: string): void {
 <template>
   <div class="min-h-dvh bg-slate-950 text-slate-100">
     <AdminPageHeader title="用户管理" :username="currentUser?.username ?? ''" :logging-out="loggingOut" :disabled="saving" @logout="logout">
-      <RouterLink to="/records" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-        记录管理
-      </RouterLink>
+      <div class="flex items-center gap-2.5 sm:gap-4">
+        <RouterLink to="/records" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
+          记录管理
+        </RouterLink>
+        <RouterLink to="/audio" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
+          音频管理
+        </RouterLink>
+      </div>
     </AdminPageHeader>
     <main :inert="loggingOut" class="mx-auto w-full max-w-screen-2xl px-4 pt-32 pb-6 sm:px-6 lg:px-8">
       <div class="fixed inset-x-0 top-16 z-20 h-16 bg-slate-950" aria-label="筛选工具栏">

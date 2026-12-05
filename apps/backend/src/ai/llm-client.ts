@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+
 export interface LlmClientOptions {
   apiKey: string
   baseUrl: string
@@ -19,24 +21,26 @@ export class LlmClient {
     this.timeoutMs = options.timeoutMs ?? 30_000
   }
 
-  async requestWithRetry(body: unknown): Promise<string> {
+  async requestWithRetry(body: unknown, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
     let lastError: unknown = new Error('LLM request failed')
     for (let attempt = 0; attempt <= this.retryDelaysMs.length; attempt++) {
       try {
-        return await this.requestOnce(body)
+        return await this.requestOnce(body, signal)
       }
       catch (error) {
+        signal?.throwIfAborted()
         lastError = error
         const delay = this.retryDelaysMs[attempt]
         if (delay === undefined || !isRetryable(error))
           break
-        await sleep(delay)
+        await sleep(delay, undefined, { signal })
       }
     }
     throw lastError instanceof Error ? lastError : new Error(String(lastError))
   }
 
-  async requestOnce(body: unknown): Promise<string> {
+  async requestOnce(body: unknown, signal?: AbortSignal): Promise<string> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), this.timeoutMs)
     let response: Response
@@ -48,7 +52,7 @@ export class LlmClient {
           'content-type': 'application/json',
         },
         method: 'POST',
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       })
     }
     catch (error) {
@@ -103,8 +107,4 @@ function isRetryable(error: unknown): boolean {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(done => setTimeout(done, ms))
 }

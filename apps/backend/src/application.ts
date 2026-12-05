@@ -14,8 +14,8 @@ import { AudioQualityService } from './ai/audio-quality.js'
 import { AiService } from './ai/service.js'
 import { SpeakerReferenceService } from './ai/speaker-references.js'
 import { Allmon3StatusService } from './allmon3/index.js'
-import { createConnectionOptions, NatsAudioService } from './gateway/nats-audio.js'
-import { PublicStreams } from './gateway/public-streams.js'
+import { AudioRuntime } from './gateway/audio-runtime.js'
+import { createConnectionOptions } from './gateway/nats-audio.js'
 import { startWebSocketHeartbeat } from './gateway/websocket-heartbeat.js'
 import { registerAdminRoutes } from './http/admin-routes.js'
 import { registerCoverageRoutes } from './http/coverage-routes.js'
@@ -63,18 +63,11 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
         subjectPrefix: config.nats.subjectRoot,
       })
     : undefined
-  const natsAudio = new Map<string, NatsAudioService>()
-  const publicAudioSources = new Map<string, NatsAudioService>()
-  const streams = new PublicStreams({
-    audioSources: publicAudioSources,
-    hasAiListener: nodeId => aiNodeIds.includes(nodeId),
-    ...(spotPublishingEnabled ? { recentSpots: () => recordRepository?.recentSpots() ?? [] } : {}),
-    spotPublishingEnabled,
-  })
+  let audioRuntime: AudioRuntime
   const allmon3 = new Allmon3StatusService({
     ...config.allmon3,
     nodes: nodeDefinitions,
-    onChange: snapshot => streams.publishSnapshot(snapshot),
+    onChange: snapshot => audioRuntime.streams.publishSnapshot(snapshot),
   })
 
   const aiService = aiNodeIds.length > 0
@@ -89,33 +82,15 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
       })
     : undefined
 
-  for (const [nodeId, definition] of Object.entries(nodeDefinitions)) {
-    const publicAudioEnabled = definition.AUDIO === true
-    if (!publicAudioEnabled && definition.AI !== true)
-      continue
-    const source = new NatsAudioService({
-      config: config.nats,
-      nodeId,
-      onAudio: (data) => {
-        if (publicAudioEnabled)
-          streams.publishAudio(nodeId, data, true)
-        aiService?.pushFrame(nodeId, data)
-      },
-      onEvent: (text) => {
-        if (publicAudioEnabled)
-          streams.publishAudio(nodeId, text, false)
-        aiService?.onEvent(nodeId, text)
-      },
-      onState: (state) => {
-        if (publicAudioEnabled)
-          streams.publishAudioState(nodeId, state, allmon3.currentSnapshot)
-        aiService?.onState(nodeId, state)
-      },
-    })
-    natsAudio.set(nodeId, source)
-    if (publicAudioEnabled)
-      publicAudioSources.set(nodeId, source)
-  }
+  audioRuntime = new AudioRuntime({
+    aiService,
+    config: config.nats,
+    currentSnapshot: () => allmon3.currentSnapshot,
+    nodeDefinitions,
+    ...(spotPublishingEnabled ? { recentSpots: () => recordRepository?.recentSpots() ?? [] } : {}),
+    spotPublishingEnabled,
+  })
+  const { streams } = audioRuntime
 
   const app = Fastify({ bodyLimit: 16_384, logger: true })
   registerNotFoundHandler(app)
@@ -138,13 +113,14 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   app.register(registerPublicRoutes, {
     getHealth: () => ({
       allmon3: Boolean(allmon3.currentSnapshot),
-      nats: natsAudio.size > 0 && [...natsAudio.values()].every(service => service.connected),
+      nats: audioRuntime.connected,
     }),
     ...(stats ? { stats } : {}),
   })
   app.register(registerCoverageRoutes, { directory: resolve(repositoryRoot, 'data/coverage') })
   app.register(registerAdminRoutes, {
     adminAuth,
+    audioRuntime,
     loginRateLimiter: new LoginRateLimiter(),
     nodeDefinitions,
     prefix: '/api/admin',
@@ -181,12 +157,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
 
     void spotStore?.start(spot => streams.publishSpot(spot))
     allmon3.start()
-    for (const [nodeId, service] of natsAudio) {
-      // The AI listener keeps the IAX call up even when no browser is playing.
-      if (aiService?.hasNode(nodeId))
-        service.setListenerCount(1)
-      service.start()
-    }
+    audioRuntime.start()
 
     await app.listen({ host: config.host, port: config.port })
   }
@@ -206,7 +177,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
       for (const client of app.websocketServer.clients)
         client.close(1001, 'Server shutting down')
       await app.close()
-      await Promise.all([...natsAudio.values()].map(service => service.stop()))
+      await audioRuntime.stop()
       await spotStore?.close()
     }
     finally {

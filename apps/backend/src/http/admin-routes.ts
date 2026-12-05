@@ -4,9 +4,11 @@ import type { AdminAuth } from '../admin/auth.js'
 import type { LoginRateLimiter } from '../admin/login-rate-limiter.js'
 import type { SpeakerReferenceService } from '../ai/speaker-references.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
+import type { AudioRuntime } from '../gateway/audio-runtime.js'
 import type { RecordListRepository } from '../records/ports.js'
 import type { SpotStore } from '../spots/spot-store.js'
 import { loginSchema } from '@iaxweb/contracts'
+import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
 import { registerUserRoutes } from './user-routes.js'
 
@@ -14,6 +16,7 @@ const ADMIN_COOKIE = 'admin_token'
 
 interface AdminRoutesOptions {
   adminAuth: AdminAuth | undefined
+  audioRuntime?: Pick<AudioRuntime, 'list' | 'update'>
   loginRateLimiter: LoginRateLimiter
   nodeDefinitions?: NodeDefinitions
   recordingsDirectory: string
@@ -98,6 +101,8 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
   })
 
   registerUserRoutes(app, adminAuth, requireAdministrator)
+  if (options.audioRuntime)
+    registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator)
 
   app.get('/session', { preHandler: requireAuthentication }, async (request, reply) => {
     return reply.header('cache-control', 'no-store').send(adminAuth.getUser(request.cookies[ADMIN_COOKIE]))

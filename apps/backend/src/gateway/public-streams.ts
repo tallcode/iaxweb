@@ -2,6 +2,7 @@ import type { AudioState, PublicNodeStatus, PublicStatusRuntimeSnapshot, StatusS
 import type { WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
 import type { SpotEvent } from '../spots/spot-store.js'
+import { AUDIO_PLAYBACK_DISABLED } from '@iaxweb/contracts'
 import { publicStatusSnapshot } from '../allmon3/index.js'
 
 interface AudioSource {
@@ -11,6 +12,7 @@ interface AudioSource {
 
 interface PublicStreamsOptions {
   audioSources: ReadonlyMap<string, AudioSource>
+  getNodeAudioFlags?: (nodeId: string) => { audioEnabled: boolean, aiEnabled: boolean } | undefined
   hasAiListener: (nodeId: string) => boolean
   recentSpots?: () => SpotEvent[]
   spotPublishingEnabled?: boolean
@@ -19,6 +21,7 @@ interface PublicStreamsOptions {
 interface StatusFrames {
   metadata: string
   snapshot: string
+  spotsEnabled: boolean
   state: string
 }
 
@@ -36,7 +39,7 @@ export class PublicStreams {
   listenToAudio(nodeId: string, client: WebSocket): void {
     const source = this.options.audioSources.get(nodeId)
     if (!source) {
-      client.close(1008, 'Unknown audio node')
+      client.close(1008, AUDIO_PLAYBACK_DISABLED)
       return
     }
 
@@ -46,26 +49,43 @@ export class PublicStreams {
       this.audioClients.set(nodeId, clients)
     }
     clients.add(client)
-    this.updateListenerCount(nodeId, source, clients)
+    this.refreshAudioListeners(nodeId, source)
     client.send(JSON.stringify(source.currentState))
     client.once('close', () => {
+      if (this.audioClients.get(nodeId) !== clients)
+        return
       clients.delete(client)
       if (clients.size === 0)
         this.audioClients.delete(nodeId)
-      this.updateListenerCount(nodeId, source, clients)
+      this.refreshAudioListeners(nodeId, source)
     })
   }
 
-  listenToStatus(client: WebSocket, snapshot: StatusSnapshot | undefined): void {
-    if (this.options.recentSpots) {
-      try {
-        const spots = this.options.recentSpots()
-        client.send(JSON.stringify({ type: 'history', spots } satisfies StatusStreamMessage))
-      }
-      catch (error) {
-        console.warn('Unable to send Spot history:', error)
+  disconnectAudio(nodeId: string): void {
+    const clients = this.audioClients.get(nodeId)
+    this.audioClients.delete(nodeId)
+    this.audioListeners.delete(nodeId)
+    if (clients) {
+      for (const client of clients)
+        client.close(1008, AUDIO_PLAYBACK_DISABLED)
+    }
+  }
+
+  refreshAudioListeners(nodeId: string, source: AudioSource): void {
+    // The AI listener keeps the IAX call up even when no browser is playing.
+    let count = this.options.hasAiListener(nodeId) ? 1 : 0
+    const clients = this.audioClients.get(nodeId)
+    if (clients) {
+      for (const client of clients) {
+        if (client.readyState === client.OPEN)
+          count++
       }
     }
+    source.setListenerCount(count)
+  }
+
+  listenToStatus(client: WebSocket, snapshot: StatusSnapshot | undefined): void {
+    this.sendSpotHistory(client)
     this.statusClients.set(client, undefined)
     client.once('close', () => this.statusClients.delete(client))
     if (snapshot)
@@ -120,6 +140,15 @@ export class PublicStreams {
     const metadata: Record<string, Omit<PublicNodeStatus, keyof PublicStatusRuntimeSnapshot[string]>> = {}
     const runtime: PublicStatusRuntimeSnapshot = {}
     for (const [nodeId, status] of Object.entries(nodes)) {
+      const flags = this.options.getNodeAudioFlags?.(nodeId)
+      if (status.AUDIO === true && flags?.audioEnabled === false) {
+        status.AUDIO = false
+        delete status.LISTENERS
+      }
+      if (status.AI === true && flags?.aiEnabled === false) {
+        status.AI = false
+        delete status.AI_SPOT
+      }
       const { CONNS, LAST_TX_AT, LISTENERS, ONLINE, TX_SOURCE, ...properties } = status
       metadata[nodeId] = properties
       runtime[nodeId] = { CONNS, LAST_TX_AT, LISTENERS, ONLINE, TX_SOURCE }
@@ -128,6 +157,7 @@ export class PublicStreams {
     return {
       metadata: JSON.stringify(metadata),
       snapshot: JSON.stringify({ type: 'snapshot', nodes } satisfies StatusStreamMessage),
+      spotsEnabled: Object.values(nodes).some(node => (node.AI_SPOT ?? node.AI) === true),
       state: JSON.stringify({ type: 'state', nodes: runtime } satisfies StatusStreamMessage),
     }
   }
@@ -142,15 +172,19 @@ export class PublicStreams {
 
     client.send(previous?.metadata === frames.metadata ? frames.state : frames.snapshot)
     this.statusClients.set(client, frames)
+    if (this.options.getNodeAudioFlags && previous?.spotsEnabled === false && frames.spotsEnabled)
+      this.sendSpotHistory(client)
   }
 
-  private updateListenerCount(nodeId: string, source: AudioSource, clients: ReadonlySet<WebSocket>): void {
-    // The AI listener keeps the IAX call up even when no browser is playing.
-    let count = this.options.hasAiListener(nodeId) ? 1 : 0
-    for (const client of clients) {
-      if (client.readyState === client.OPEN)
-        count++
+  private sendSpotHistory(client: WebSocket): void {
+    if (!this.options.recentSpots)
+      return
+    try {
+      const spots = this.options.recentSpots()
+      client.send(JSON.stringify({ type: 'history', spots } satisfies StatusStreamMessage))
     }
-    source.setListenerCount(count)
+    catch (error) {
+      console.warn('Unable to send Spot history:', error)
+    }
   }
 }

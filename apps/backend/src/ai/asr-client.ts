@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { CONTEXT_CHAR_LIMIT } from './asr-context-files.js'
 import { SAMPLE_RATE } from './mulaw.js'
 
@@ -51,25 +52,27 @@ export class AsrClient {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 
-  async transcribe(wav: Uint8Array, context: TranscriptionContext = {}): Promise<string> {
+  async transcribe(wav: Uint8Array, context: TranscriptionContext = {}, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
     const body = buildRequestBody(this.model, wav, context)
     let lastError: unknown = new AsrError('ASR request failed')
     for (let attempt = 0; attempt <= this.retryDelaysMs.length; attempt++) {
       try {
-        return await this.requestOnce(body)
+        return await this.requestOnce(body, signal)
       }
       catch (error) {
+        signal?.throwIfAborted()
         lastError = error
         const delay = this.retryDelaysMs[attempt]
         if (delay === undefined || attempt >= this.retryDelaysMs.length || !isRetryable(error))
           break
-        await sleep(delay)
+        await sleep(delay, undefined, { signal })
       }
     }
     throw lastError instanceof Error ? lastError : new Error(String(lastError))
   }
 
-  private async requestOnce(body: unknown): Promise<string> {
+  private async requestOnce(body: unknown, signal?: AbortSignal): Promise<string> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), this.timeoutMs)
     let response: Response
@@ -81,7 +84,7 @@ export class AsrClient {
           'content-type': 'application/json',
         },
         method: 'POST',
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       })
     }
     catch (error) {
@@ -209,8 +212,4 @@ function isNoWordsResponse(text: string): boolean {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(done => setTimeout(done, ms))
 }

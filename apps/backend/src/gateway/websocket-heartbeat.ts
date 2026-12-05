@@ -1,4 +1,5 @@
 import type { WebSocket, WebSocketServer } from 'ws'
+import { AUDIO_PLAYBACK_DISABLED } from '@iaxweb/contracts'
 
 // Browsers commonly produce 1005/1006 when a tab reloads/closes or the
 // network disappears before a proper close handshake completes (1005 = a
@@ -7,8 +8,8 @@ import type { WebSocket, WebSocketServer } from 'ws'
 // rather than a server error.
 const expectedCloseCodes = new Set([1000, 1001, 1005, 1006])
 
-export function isExpectedWebSocketClose(code: number): boolean {
-  return expectedCloseCodes.has(code)
+export function isExpectedWebSocketClose(code: number, reason?: string): boolean {
+  return expectedCloseCodes.has(code) || (code === 1008 && reason === AUDIO_PLAYBACK_DISABLED)
 }
 
 export function startWebSocketHeartbeat(
@@ -21,9 +22,10 @@ export function startWebSocketHeartbeat(
     responsiveClients.add(client)
     client.on('pong', () => responsiveClients.add(client))
     client.on('close', (code, reason) => {
-      if (!isExpectedWebSocketClose(code)) {
+      const closeReason = reason.toString()
+      if (!isExpectedWebSocketClose(code, closeReason)) {
         const address = request.socket.remoteAddress ?? 'unknown'
-        const detail = reason.length > 0 ? `: ${reason.toString()}` : ''
+        const detail = closeReason ? `: ${closeReason}` : ''
         console.warn(`${webSocketName(request.url)} WebSocket closed unexpectedly (${address}, code ${code}${detail})`)
       }
     })

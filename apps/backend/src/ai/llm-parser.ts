@@ -43,6 +43,7 @@ export class LlmParser {
     transcript: string,
     history?: string | readonly TranscriptTurn[],
     metadata: Omit<TranscriptTurn, 'text'> = { id: 'current' },
+    signal?: AbortSignal,
   ): Promise<ParsedTranscript | undefined> {
     const prompt = this.files.loadPrompt()
     const schema = this.files.loadSchema()
@@ -63,7 +64,7 @@ export class LlmParser {
         { role: 'user', content: JSON.stringify({ current: { ...metadata, text: transcript }, history: turns }) },
       ],
     }
-    const raw = parseJsonObject(await this.client.requestWithRetry(body))
+    const raw = parseJsonObject(await this.client.requestWithRetry(body, signal))
     const prepared = raw && prepareCallsignExtraction(raw, { ...metadata, text: transcript }, turns, schema.object)
     if (!prepared || schema.validate(prepared.extraction))
       return {}

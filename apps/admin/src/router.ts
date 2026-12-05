@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { refreshAdminSession } from './admin-session'
+import AudioPage from './pages/AudioPage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import RecordsPage from './pages/RecordsPage.vue'
 import UsersPage from './pages/UsersPage.vue'
@@ -9,6 +10,7 @@ export const router = createRouter({
   routes: [
     { component: LoginPage, meta: { title: '管理登录' }, path: '/' },
     { component: RecordsPage, meta: { requiresAuth: true, title: '记录管理' }, path: '/records' },
+    { component: AudioPage, meta: { requiresAuth: true, requiresAdmin: true, title: '音频管理' }, path: '/audio' },
     { component: UsersPage, meta: { requiresAuth: true, requiresAdmin: true, title: '用户管理' }, path: '/users' },
   ],
 })

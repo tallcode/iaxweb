@@ -84,7 +84,10 @@ export class SegmentRecognition {
       this.audioQuality.stop()
   }
 
-  async process(nodeId: string, store: SegmentStore, segment: ClosedSegment): Promise<void> {
+  async process(nodeId: string, store: SegmentStore, segment: ClosedSegment, nodeSignal?: AbortSignal): Promise<void> {
+    const signal = nodeSignal ? AbortSignal.any([this.abort.signal, nodeSignal]) : this.abort.signal
+    if (signal.aborted)
+      return
     const record: SegmentRecord = {
       durationMs: segment.durationMs,
       id: randomUUID(),
@@ -100,7 +103,7 @@ export class SegmentRecognition {
     const wav = encodeWav(pcm)
     const signaling = this.signaling?.decode(pcm)
     const signalingEvidence = this.llm && signaling
-      ? optionalEvidence(signaling, null, AbortSignal.any([this.abort.signal, AbortSignal.timeout(LIVE_SPEAKER_TIMEOUT_MS)]))
+      ? optionalEvidence(signaling, null, AbortSignal.any([signal, AbortSignal.timeout(LIVE_SPEAKER_TIMEOUT_MS)]))
       : undefined
     const speakerReferences = this.speakerReferences
     const liveAbort = speakerReferences && new AbortController()
@@ -111,21 +114,21 @@ export class SegmentRecognition {
         background: this.asrContextFiles.readBackground(),
         hotwords: this.asrContextFiles.readHotwords(),
         previous: store.asrContext(),
-      })).trim()
+      }, signal)).trim()
 
-      if (this.abort.signal.aborted)
+      if (signal.aborted)
         return
       if (text) {
         record.recognition = text
         record.corrected = correctExplanationText(text).text
-        record.audioQuality = await this.audioQuality.check(Float32Array.from(pcm, sample => sample / 32768), this.abort.signal, AUDIO_QUALITY_GATE_VERSION)
-        if (this.abort.signal.aborted)
+        record.audioQuality = await this.audioQuality.check(Float32Array.from(pcm, sample => sample / 32768), signal, AUDIO_QUALITY_GATE_VERSION)
+        if (signal.aborted)
           return
         if (record.audioQuality.status === 'passed' && speakerReferences && liveAbort) {
           try {
-            const signal = AbortSignal.any([this.abort.signal, liveAbort.signal, AbortSignal.timeout(LIVE_SPEAKER_TIMEOUT_MS)])
-            live = speakerReferences.startLiveRecognition(record.id, pcm, record.voicedMs, signal, true)
-            featureMatches = optionalEvidence(live.matches, [], signal)
+            const liveSignal = AbortSignal.any([signal, liveAbort.signal, AbortSignal.timeout(LIVE_SPEAKER_TIMEOUT_MS)])
+            live = speakerReferences.startLiveRecognition(record.id, pcm, record.voicedMs, liveSignal, true)
+            featureMatches = optionalEvidence(live.matches, [], liveSignal)
           }
           catch (error) {
             console.warn(`${logTimestamp()} [${nodeId}]: 自动特征提取启动失败 ${shortId}: ${errorMessage(error)}`)
@@ -134,15 +137,16 @@ export class SegmentRecognition {
       }
       store.add(record)
       if (text) {
-        const persisted = this.persist(nodeId, record, wav, signaling, live?.voiceprint)
+        const persisted = this.persist(nodeId, record, wav, signaling, live?.voiceprint, signal)
         if (record.audioQuality?.status === 'passed')
-          await this.recognizeCallsign(nodeId, store, record, text, persisted, featureMatches, signalingEvidence)
+          await this.recognizeCallsign(nodeId, store, record, text, persisted, signal, featureMatches, signalingEvidence)
         else
           console.log(`${logTimestamp()} [${nodeId}]: ${shortId} ${(record.durationMs / 1000).toFixed(1)}s | ${text}`)
       }
     }
     catch (error) {
-      console.warn(`${logTimestamp()} [${nodeId}]: ASR 失败 ${shortId}: ${errorMessage(error)}`)
+      if (!signal.aborted)
+        console.warn(`${logTimestamp()} [${nodeId}]: ASR 失败 ${shortId}: ${errorMessage(error)}`)
     }
     finally {
       if (!record.recognition)
@@ -157,6 +161,7 @@ export class SegmentRecognition {
     record: SegmentRecord,
     text: string,
     persisted: boolean,
+    signal: AbortSignal,
     featureMatches?: Promise<SpeakerMatch[]>,
     signaling?: Promise<readonly RadioSignal[] | null>,
   ): Promise<void> {
@@ -174,9 +179,9 @@ export class SegmentRecognition {
         transmissionId: record.transmissionId,
         partIndex: record.partIndex,
       }
-      const parsed = await this.llm.parse(text, history, metadata)
+      const parsed = await this.llm.parse(text, history, metadata, signal)
       // 配置不可用时，保留此前已写入的转写记录。
-      if (this.abort.signal.aborted)
+      if (signal.aborted)
         return
       if (!parsed) {
         console.warn(`${logTimestamp()} [${nodeId}]: LLM 未生效 ${shortId}：提示词或 schema 不可用`)
@@ -192,13 +197,13 @@ export class SegmentRecognition {
           featureMatches ?? Promise.resolve([]),
           signaling ?? Promise.resolve(null),
         ])
-        if (!this.abort.signal.aborted) {
+        if (!signal.aborted) {
           const resolved = this.llm.resolve(parsed, matches, signals ?? [])
           record.callsign = resolved?.callsign
           record.callsignAlgorithm = resolved?.algorithm
         }
       }
-      if (this.abort.signal.aborted)
+      if (signal.aborted)
         return
       if (this.repository && persisted && record.callsign) {
         try {
@@ -221,6 +226,8 @@ export class SegmentRecognition {
       }
     }
     catch (error) {
+      if (signal.aborted)
+        return
       console.warn(`${logTimestamp()} [${nodeId}]: LLM 解析失败 ${shortId}: ${errorMessage(error)}`)
       console.log(`${logTimestamp()} [${nodeId}]: ${shortId} ${seconds}s | ${text}`)
     }
@@ -232,6 +239,7 @@ export class SegmentRecognition {
     wav: Uint8Array,
     signaling: ReturnType<SignalingService['decode']> | undefined,
     voiceprint: Promise<ReadyVoiceprint | undefined> | undefined,
+    signal: AbortSignal,
   ): boolean {
     const { repository, recordings } = this
     if (!repository || !recordings)
@@ -245,7 +253,7 @@ export class SegmentRecognition {
       return false
     }
     void signaling?.then((signals) => {
-      if (signals === null || this.abort.signal.aborted)
+      if (signals === null || signal.aborted)
         return
       try {
         repository.updateSignaling?.(record.id, signals)
@@ -257,7 +265,7 @@ export class SegmentRecognition {
       console.warn(`${logTimestamp()} [${nodeId}]: 信令保存失败 ${shortId}: ${errorMessage(error)}`)
     })
     void voiceprint?.then((result) => {
-      if (result && !this.abort.signal.aborted)
+      if (result && !signal.aborted)
         this.speakerReferences?.cacheQueryVoiceprint(record.id, result)
     }).catch((error) => {
       console.warn(`${logTimestamp()} [${nodeId}]: 特征缓存失败 ${shortId}: ${errorMessage(error)}`)

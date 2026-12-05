@@ -87,12 +87,24 @@ export class NatsAudioService {
     const connection = this.connection
     this.connection = undefined
     this.listenerCount = 0
-    if (connection) {
+    const connected = this.transportConnected
+    if (connection && connected)
       this.publishListeners(connection)
-      await connection.flush()
-    }
     this.transportConnected = false
-    await connection?.drain()
+    if (!connection)
+      return
+    if (!connected) {
+      await connection.close()
+      return
+    }
+    try {
+      await connection.flush()
+      await connection.drain()
+    }
+    catch (error) {
+      await connection.close()
+      throw error
+    }
   }
 
   setListenerCount(count: number): void {
