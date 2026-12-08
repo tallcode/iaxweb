@@ -1,4 +1,4 @@
-import type { AudioQuality, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
+import type { AdminCallsignsPage, AudioQuality, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
 import type { ManualReviewPatch, PendingReviewedVoiceprint, ReadyVoiceprint, RecognitionRecord, RecordPage, SpeakerReferenceGroup, SpeakerSearchResult, SpeechHour, StoredSpot, Voiceprint } from './types.js'
 
 interface RecordLookup {
@@ -30,6 +30,7 @@ export interface ReviewRepository extends RecordLookup {
 export interface RecordListRepository extends ReviewRepository {
   list: (page: number, pageSize: number, callsign?: string, editedOnly?: boolean, reviewedOnly?: boolean) => RecordPage
   listContaining: (id: string, pageSize: number) => RecordPage | undefined
+  listRecentCallsigns: (endAt: string, requestedPage: number) => AdminCallsignsPage
 }
 
 export interface PublicRecordQueries {

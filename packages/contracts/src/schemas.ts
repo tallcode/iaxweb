@@ -13,6 +13,19 @@ export const adminSessionSchema = z.object({
   system: z.boolean().optional(),
 })
 export const adminUsersPageSchema = z.object({ items: z.array(adminSessionSchema) })
+const adminCallsignSummarySchema = z.object({
+  callsign: nonempty,
+  recognitionCount: z.number().int().positive(),
+  reviewedCount: z.number().int().nonnegative(),
+  lastSeenAt: timestamp,
+  voicedMs: z.number().nonnegative(),
+})
+export const adminCallsignsPageSchema = z.object({
+  items: z.array(adminCallsignSummarySchema),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+})
 export const adminAudioNodeSchema = z.object({
   id: publicNodeIdSchema,
   name: nonempty,

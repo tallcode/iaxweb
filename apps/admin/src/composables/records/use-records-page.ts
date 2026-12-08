@@ -12,7 +12,7 @@ import { useRecordsFeedback } from './use-records-feedback'
 import { useRecordsQuery } from './use-records-query'
 import { useSpeakerRecognition } from './use-speaker-recognition'
 
-export function useRecordsPage(options: { onNavigate: () => void }) {
+export function useRecordsPage(options: { initialCallsign: string, onNavigate: () => void }) {
   const router = useRouter()
   const loggingOut = ref(false)
   const username = computed(() => adminSession.value?.username ?? '')
@@ -20,6 +20,7 @@ export function useRecordsPage(options: { onNavigate: () => void }) {
   const feedback = useRecordsFeedback(recordSummary)
   const query = useRecordsQuery({
     feedback,
+    initialCallsign: options.initialCallsign,
     canChange,
     canAutoRefresh: canChange,
     onUnauthorized,

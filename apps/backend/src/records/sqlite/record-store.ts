@@ -1,10 +1,12 @@
-import type { PersistedRecord, RadioSignal } from '@iaxweb/contracts'
+import type { AdminCallsignsPage, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ManualReviewPatch, RecognitionRecord, RecordPage } from '../types.js'
 import type { SqliteSpeakerStore } from './speaker-store.js'
-import { hasCallerCallsign, radioSignalsSchema } from '@iaxweb/contracts'
+import { hasCallerCallsign, NO_CALLSIGN, radioSignalsSchema } from '@iaxweb/contracts'
 import { parseAudioQuality } from '../audio-quality.js'
 import { nullableString, requiredNumber, requiredString } from './row-values.js'
+
+const CALLSIGN_PAGE_SIZE = 50
 
 const SELECT_EFFECTIVE = `
   SELECT
@@ -203,6 +205,56 @@ export class SqliteRecordStore {
     catch (error) {
       this.database.exec('ROLLBACK')
       throw error
+    }
+  }
+
+  listRecentCallsigns(endAt: string, requestedPage: number): AdminCallsignsPage {
+    // Subtract calendar months in Shanghai time, clamping to the last day of the target month.
+    const rows = this.database.prepare(`
+      WITH recent_callers AS (
+        SELECT
+          UPPER(COALESCE(
+            NULLIF(TRIM(manual_callsign, CHAR(9, 10, 11, 12, 13, 32)), ''),
+            TRIM(callsign, CHAR(9, 10, 11, 12, 13, 32))
+          )) AS caller,
+          captured_at, reviewed, voiced_ms
+        FROM ai_segments
+        WHERE captured_at >= strftime('%Y-%m-%dT%H:%M:%fZ', :endAt, '+8 hours', '-3 months', 'floor', '-8 hours')
+          AND captured_at <= :endAt
+      ), summaries AS (
+        SELECT caller, COUNT(*) AS recognition_count, SUM(reviewed) AS reviewed_count,
+          MAX(captured_at) AS last_seen_at, SUM(voiced_ms) AS voiced_ms
+        FROM recent_callers
+        WHERE caller <> '' AND caller <> :noCallsign
+        GROUP BY caller
+      ), page_info AS (
+        SELECT COUNT(*) AS total,
+          MIN(:requestedPage, MAX(1, (COUNT(*) + ${CALLSIGN_PAGE_SIZE - 1}) / ${CALLSIGN_PAGE_SIZE})) AS page
+        FROM summaries
+      )
+      SELECT paged.*, page_info.total, page_info.page
+      FROM page_info
+      LEFT JOIN (
+        SELECT * FROM summaries
+        ORDER BY last_seen_at DESC, caller
+        LIMIT ${CALLSIGN_PAGE_SIZE}
+        OFFSET (SELECT (page - 1) * ${CALLSIGN_PAGE_SIZE} FROM page_info)
+      ) AS paged ON TRUE
+      ORDER BY paged.last_seen_at DESC, paged.caller
+    `).all({ endAt, noCallsign: NO_CALLSIGN, requestedPage: BigInt(requestedPage) })
+    // The left join keeps pagination metadata available when there are no callsigns.
+    const items = rows.filter(row => row.caller !== null).map(row => ({
+      callsign: requiredString(row.caller),
+      recognitionCount: requiredNumber(row.recognition_count),
+      reviewedCount: requiredNumber(row.reviewed_count),
+      lastSeenAt: requiredString(row.last_seen_at),
+      voicedMs: requiredNumber(row.voiced_ms),
+    }))
+    return {
+      items,
+      page: requiredNumber(rows[0]?.page),
+      pageSize: CALLSIGN_PAGE_SIZE,
+      total: requiredNumber(rows[0]?.total),
     }
   }
 }

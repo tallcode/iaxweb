@@ -104,6 +104,15 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
   if (options.audioRuntime)
     registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator)
 
+  app.get<{ Querystring: { page?: string } }>('/callsigns', { preHandler: requireAuthentication }, async (request, reply) => {
+    const { page: requestedPage = '1' } = request.query
+    const page = Number(requestedPage)
+    if (typeof requestedPage !== 'string' || !Number.isSafeInteger(page) || page < 1)
+      return reply.code(400).send('Invalid pagination')
+    const response = recordRepository.listRecentCallsigns(new Date().toISOString(), page)
+    return reply.header('cache-control', 'no-store').send(response)
+  })
+
   app.get('/session', { preHandler: requireAuthentication }, async (request, reply) => {
     return reply.header('cache-control', 'no-store').send(adminAuth.getUser(request.cookies[ADMIN_COOKIE]))
   })

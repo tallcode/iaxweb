@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ApiError, apiErrorMessage } from '../api/client'
 import { sessionApi } from '../api/session'
 
+const props = defineProps<{ redirect?: string }>()
 const router = useRouter()
 const username = ref('')
 const password = ref('')
@@ -16,7 +17,7 @@ async function login(): Promise<void> {
   try {
     await sessionApi.login({ username: username.value, password: password.value })
     password.value = ''
-    await router.replace('/records')
+    await router.replace(props.redirect ?? '/records')
   }
   catch (error) {
     loginError.value = error instanceof ApiError && error.status === 429

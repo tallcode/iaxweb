@@ -8,6 +8,8 @@ export const audioInterferenceLabels: ReadonlyMap<string, string> = new Map([
   ['interference_dropout', '讲话有明显断续'],
 ])
 
+const recordTimeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Shanghai' })
+
 export function formatRecordTime(iso: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Shanghai' }).format(new Date(iso))
+  return recordTimeFormat.format(new Date(iso))
 }

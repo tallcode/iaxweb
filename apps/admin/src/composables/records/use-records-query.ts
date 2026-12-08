@@ -12,6 +12,7 @@ const PAGE_SIZE = 50
 type QueryCriteria = Required<Omit<RecordsQuery, 'pageSize' | 'recordId'>>
 
 interface QueryOptions {
+  initialCallsign: string
   canChange: () => boolean
   canAutoRefresh: () => boolean
   onUnauthorized: () => Promise<void>
@@ -20,17 +21,19 @@ interface QueryOptions {
 }
 
 export function useRecordsQuery(options: QueryOptions): RecordsQueryController {
+  const requestedCallsign = options.initialCallsign.trim().toUpperCase()
+  const initialCallsign = RECORD_CALLSIGN_FILTER_PATTERN.test(requestedCallsign) ? requestedCallsign : ''
   const records = ref<AdminRecord[]>([])
   const total = ref(0)
   const currentPage = ref(1)
   const pageInput = ref('1')
-  const searchInput = ref('')
-  const callsignFilter = ref('')
+  const searchInput = ref(initialCallsign)
+  const callsignFilter = ref(initialCallsign)
   const editedOnly = ref(false)
   const reviewedOnly = ref(false)
   const highlightedRecordId = ref<string | null>(null)
   const isLoading = ref(false)
-  const appliedQuery = shallowRef<QueryCriteria>({ page: 1, callsign: '', editedOnly: false, reviewedOnly: false })
+  const appliedQuery = shallowRef<QueryCriteria>({ page: 1, callsign: initialCallsign, editedOnly: false, reviewedOnly: false })
   let request: { controller: AbortController, restore: () => void } | undefined
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
   const filtered = computed(() => !!appliedQuery.value.callsign || appliedQuery.value.editedOnly || appliedQuery.value.reviewedOnly)
