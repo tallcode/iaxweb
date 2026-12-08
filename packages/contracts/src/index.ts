@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type {
   adminAudioNodeSchema,
+  adminCallsignSortSchema,
   adminCallsignsPageSchema,
   adminRecordPageSchema,
   adminSessionSchema,
@@ -29,6 +30,7 @@ export type AdminAudioNode = z.output<typeof adminAudioNodeSchema>
 export type UpdateAdminAudioInput = z.output<typeof updateAdminAudioSchema>
 export type AdminSession = z.output<typeof adminSessionSchema>
 export type AdminUsersPage = z.output<typeof adminUsersPageSchema>
+export type AdminCallsignSort = z.output<typeof adminCallsignSortSchema>
 export type AdminCallsignsPage = z.output<typeof adminCallsignsPageSchema>
 export type AdminCallsignSummary = AdminCallsignsPage['items'][number]
 export type PublicConnectionStatus = NonNullable<PublicNodeStatus['CONNS']>[string]
@@ -72,6 +74,7 @@ export {
 export {
   adminAudioNodeSchema,
   adminAudioPageSchema,
+  adminCallsignSortSchema,
   adminCallsignsPageSchema,
   adminRecordPageSchema,
   adminSessionSchema,

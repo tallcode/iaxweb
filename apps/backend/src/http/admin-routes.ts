@@ -7,7 +7,7 @@ import type { NodeDefinitions } from '../allmon3/types.js'
 import type { AudioRuntime } from '../gateway/audio-runtime.js'
 import type { RecordListRepository } from '../records/ports.js'
 import type { SpotStore } from '../spots/spot-store.js'
-import { loginSchema } from '@iaxweb/contracts'
+import { adminCallsignSortSchema, loginSchema } from '@iaxweb/contracts'
 import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
 import { registerUserRoutes } from './user-routes.js'
@@ -104,12 +104,15 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
   if (options.audioRuntime)
     registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator)
 
-  app.get<{ Querystring: { page?: string } }>('/callsigns', { preHandler: requireAuthentication }, async (request, reply) => {
-    const { page: requestedPage = '1' } = request.query
+  app.get<{ Querystring: { page?: string, sort?: string } }>('/callsigns', { preHandler: requireAuthentication }, async (request, reply) => {
+    const { page: requestedPage = '1', sort: requestedSort = 'lastSeenAt' } = request.query
     const page = Number(requestedPage)
     if (typeof requestedPage !== 'string' || !Number.isSafeInteger(page) || page < 1)
       return reply.code(400).send('Invalid pagination')
-    const response = recordRepository.listRecentCallsigns(new Date().toISOString(), page)
+    const sort = adminCallsignSortSchema.safeParse(requestedSort)
+    if (!sort.success)
+      return reply.code(400).send('Invalid callsign sort')
+    const response = recordRepository.listRecentCallsigns(new Date().toISOString(), page, sort.data)
     return reply.header('cache-control', 'no-store').send(response)
   })
 

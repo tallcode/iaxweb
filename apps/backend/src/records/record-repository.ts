@@ -1,4 +1,4 @@
-import type { AdminCallsignsPage, AudioQuality, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
+import type { AdminCallsignSort, AdminCallsignsPage, AudioQuality, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
 import type { PublicRecordQueries, RecognitionRepository, RecordListRepository, SpeakerReferenceRepository } from './ports.js'
 import type { ManualReviewPatch, PendingReviewedVoiceprint, ReadyVoiceprint, RecognitionRecord, RecordPage, SpeakerReferenceGroup, SpeakerSearchResult, SpeechHour, StoredSpot, Voiceprint } from './types.js'
 import { mkdirSync } from 'node:fs'
@@ -78,8 +78,8 @@ export class RecordRepository implements RecognitionRepository, RecordListReposi
     return this.records.listContaining(id, pageSize)
   }
 
-  listRecentCallsigns(endAt: string, requestedPage: number): AdminCallsignsPage {
-    return this.records.listRecentCallsigns(endAt, requestedPage)
+  listRecentCallsigns(endAt: string, requestedPage: number, sort: AdminCallsignSort): AdminCallsignsPage {
+    return this.records.listRecentCallsigns(endAt, requestedPage, sort)
   }
 
   updateVoiceprint(id: string, voiceprint: Voiceprint): boolean {

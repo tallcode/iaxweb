@@ -13,12 +13,15 @@ export const adminSessionSchema = z.object({
   system: z.boolean().optional(),
 })
 export const adminUsersPageSchema = z.object({ items: z.array(adminSessionSchema) })
+export const adminCallsignSortSchema = z.enum(['recognitionCount', 'reviewedCount', 'lastSeenAt', 'voicedMs'])
 const adminCallsignSummarySchema = z.object({
   callsign: nonempty,
   recognitionCount: z.number().int().positive(),
   reviewedCount: z.number().int().nonnegative(),
   lastSeenAt: timestamp,
   voicedMs: z.number().nonnegative(),
+  // Rolling seven-day windows from newest to oldest.
+  weeklyActivity: z.tuple([z.boolean(), z.boolean(), z.boolean(), z.boolean()]),
 })
 export const adminCallsignsPageSchema = z.object({
   items: z.array(adminCallsignSummarySchema),
