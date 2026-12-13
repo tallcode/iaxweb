@@ -132,7 +132,7 @@
   block-size: 1lh;
   border: 1px solid;
   border-radius: 0.2rem;
-  cursor: help;
+  cursor: pointer;
   place-items: center;
 }
 
@@ -149,6 +149,11 @@
 .node-mode[data-mode='C4FM'] {
   border-color: var(--tx-remote-border);
   color: var(--tx-remote-text);
+}
+
+.node.offline .node-mode {
+  border-color: var(--status-offline);
+  color: inherit;
 }
 
 .hub .node-name {

@@ -186,7 +186,7 @@ function transmitLabel(value: TransmitSource): string {
     <p class="node-name">
       <span class="node-name-text">{{ displayName }}</span>
       <span v-if="repeaterModes.length" class="node-modes" aria-hidden="true">
-        <span v-for="{ mode, label } in repeaterModes" :key="mode" class="node-mode" :data-mode="mode" :title="mode">
+        <span v-for="{ mode, label } in repeaterModes" :key="mode" class="node-mode" :data-mode="mode" :title="`此中继支持 ${mode} 模式`">
           <span class="node-mode-letter">{{ label }}</span>
         </span>
       </span>
