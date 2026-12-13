@@ -27,6 +27,13 @@ export interface RepeaterEvent {
   description: string
 }
 
+export interface RepeaterPageData {
+  list: RepeaterList
+  events: RepeaterEvent[]
+}
+
+export const REPEATER_PAGE_TITLE = '浙江省业余无线电联网中继列表'
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -50,21 +57,24 @@ function isRepeater(value: unknown): value is Repeater {
     && value.additionalProperty.every(isRepeaterProperty)
 }
 
+function readRepeaterList(data: unknown): RepeaterList | undefined {
+  if (isRecord(data)
+    && data['@context'] === 'https://schema.org'
+    && data['@type'] === 'ItemList'
+    && typeof data.name === 'string'
+    && Array.isArray(data.itemListElement)) {
+    return {
+      '@context': data['@context'],
+      '@type': data['@type'],
+      'name': data.name,
+      'itemListElement': data.itemListElement.filter(isRepeater),
+    }
+  }
+}
+
 export function parseRepeaterList(text: string): RepeaterList | undefined {
   try {
-    const data: unknown = JSON.parse(text)
-    if (isRecord(data)
-      && data['@context'] === 'https://schema.org'
-      && data['@type'] === 'ItemList'
-      && typeof data.name === 'string'
-      && Array.isArray(data.itemListElement)) {
-      return {
-        '@context': data['@context'],
-        '@type': data['@type'],
-        'name': data.name,
-        'itemListElement': data.itemListElement.filter(isRepeater),
-      }
-    }
+    return readRepeaterList(JSON.parse(text))
   }
   catch {
     return undefined
@@ -87,4 +97,12 @@ export function parseRepeaterEvents(text: string): RepeaterEvent[] {
   catch {
     return []
   }
+}
+
+export function readRepeaterPageData(value: unknown): RepeaterPageData | undefined {
+  if (!isRecord(value) || !Array.isArray(value.events))
+    return undefined
+  const list = readRepeaterList(value.list)
+  if (list)
+    return { list, events: value.events.filter(isRepeaterEvent) }
 }

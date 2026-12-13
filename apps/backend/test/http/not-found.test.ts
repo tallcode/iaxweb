@@ -81,7 +81,6 @@ test('preserves existing pages and assets while returning JSON for missing asset
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
   writeFileSync(join(publicRoot, 'index.html'), '<html><head></head><body>public app</body></html>')
-  writeFileSync(join(publicRoot, 'repeaters.html'), '<html><head></head><body><div id="app"></div></body></html>')
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(await buildSiteLayout()))
   writeFileSync(join(adminRoot, 'index.html'), '<html><head></head><body>admin app</body></html>')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
@@ -89,7 +88,7 @@ test('preserves existing pages and assets while returning JSON for missing asset
   const app = createApp(context)
   await app.register(registerStaticRoutes, { adminRoot, nodeDefinitions: {}, publicRoot })
 
-  for (const url of ['/', '/topology', '/map', '/stats']) {
+  for (const url of ['/', '/topology', '/map', '/stats', '/repeaters']) {
     const response = await app.inject({ headers: { accept: 'text/html' }, url })
     assert.equal(response.statusCode, 200)
     assert.match(response.body, /public app/)

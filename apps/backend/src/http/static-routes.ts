@@ -79,18 +79,21 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   })
 
   const publicIndex = readFileSync(join(options.publicRoot, 'index.html'), 'utf8')
-  const repeaterIndex = readFileSync(join(options.publicRoot, 'repeaters.html'), 'utf8')
   const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
   const siteUrl = options.publicSiteUrl
   const repeaters = listRepeaters(options.nodeDefinitions)
-  const metadata = renderRepeaterMetadata(repeaters)
-  const repeaterHtml = replacePageMetadata(repeaterIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
-  const repeaterMarkup = [renderRepeaterMetadata(repeaters, true)]
-  if (options.repeaterEvents?.length)
-    repeaterMarkup.push(renderJsonScript('repeater-events-data', 'application/json', options.repeaterEvents))
+  const metadata = renderJsonScript('repeater-list-data', 'application/ld+json', buildRepeaterList(repeaters))
+  const repeaterList = buildRepeaterList(repeaters, true)
+  const repeaterEvents = options.repeaterEvents ?? []
+  const repeaterHtml = replacePageMetadata(publicIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
+  const repeaterMarkup = [
+    renderJsonScript('repeater-list-data', 'application/ld+json', repeaterList),
+    renderJsonScript('repeater-events-data', 'application/json', repeaterEvents),
+  ]
   const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, appendToHead(repeaterHtml, repeaterMarkup.join('\n  ')))
   app.get(REPEATER_PAGE.path, repeaterPage)
   app.get(`${REPEATER_PAGE.path}/`, repeaterPage)
+  app.get('/api/repeaters', async () => ({ list: repeaterList, events: repeaterEvents }))
 
   for (const page of PUBLIC_PAGES) {
     const html = replacePageMetadata(publicIndex, page.title, page.description)
@@ -229,8 +232,8 @@ function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
     })
 }
 
-function renderRepeaterMetadata(repeaters: RepeaterInfo[], includeMode = false): string {
-  const list: RepeaterList = {
+function buildRepeaterList(repeaters: RepeaterInfo[], includeMode = false): RepeaterList {
+  return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     'name': REPEATER_PAGE.title,
@@ -251,7 +254,6 @@ function renderRepeaterMetadata(repeaters: RepeaterInfo[], includeMode = false):
       }
     }),
   }
-  return renderJsonScript('repeater-list-data', 'application/ld+json', list)
 }
 
 function renderRepeaterPage(repeaters: RepeaterInfo[], siteLayout: SiteLayout): string {

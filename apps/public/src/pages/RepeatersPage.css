@@ -1,17 +1,18 @@
-body {
-  line-height: 1.5;
+body:has(> .repeaters) {
   background: var(--site-background);
 }
 
-.map-header .page-nav {
+body > .map-header .page-nav {
   grid-column: 2;
 }
 
 .repeaters {
+  flex: 1 0 auto;
   inline-size: 100%;
   max-inline-size: 54rem;
   margin-inline: auto;
   padding: clamp(1.5rem, 3.5vw, 2.75rem) clamp(1rem, 3.5vw, 2rem) 2rem;
+  line-height: 1.5;
 }
 
 .page-heading {
@@ -137,6 +138,12 @@ body {
   margin: 0;
 }
 
+.repeater-empty button {
+  color: #c5e3e2;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .repeater-note {
   margin: 0.75rem 0 0;
 }
@@ -148,6 +155,7 @@ body {
 .repeater-timeline h2 {
   margin: 0 0 1rem;
   font-size: 1.125rem;
+  font-weight: 700;
 }
 
 .repeater-timeline-list {
@@ -195,14 +203,14 @@ body {
   white-space: pre-line;
 }
 
-.site-footer {
+body > .site-footer {
   margin-block-start: auto;
 }
 
 @media (max-width: 680px),
   (hover: none) and (pointer: coarse) and (max-width: 1024px),
   (hover: none) and (pointer: coarse) and (max-height: 680px) {
-  .map-header {
+  body > .map-header {
     display: none;
   }
 }

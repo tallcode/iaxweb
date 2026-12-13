@@ -15,10 +15,12 @@ const { aiSpotEnabled, hasInitialSnapshot, recentSpots, spotHistoryReady, status
 const route = useRoute()
 const isMobile = useMobileLayout()
 const isStatsPage = computed(() => route.name === 'stats')
-const showSpotPanel = computed(() => aiSpotEnabled.value && !isStatsPage.value)
+const isRepeatersPage = computed(() => route.name === 'repeaters')
+const hasDocumentScroll = computed(() => isStatsPage.value || isRepeatersPage.value)
+const showSpotPanel = computed(() => aiSpotEnabled.value && !hasDocumentScroll.value)
 const readyRoutePath = ref<string>()
 const isPageReady = computed(() => readyRoutePath.value === route.fullPath)
-const isInitialAppReady = computed(() => (hasInitialSnapshot.value || isStatsPage.value) && isPageReady.value)
+const isInitialAppReady = computed(() => (hasInitialSnapshot.value || hasDocumentScroll.value) && isPageReady.value)
 const hasEnteredApp = ref(false)
 const headerRepeaters = computed(() => repeaterSummaryDots(statusSnapshot.value))
 const audioPlayer = new AudioStreamPlayer()
@@ -35,7 +37,10 @@ onMounted(() => {
   syncViewportHeight()
   window.addEventListener('resize', syncViewportHeight)
   window.visualViewport?.addEventListener('resize', syncViewportHeight)
-  statusStore.startStatusStream()
+  watch(() => route.matched.length > 0 && !isRepeatersPage.value, (needsStatus) => {
+    if (needsStatus)
+      statusStore.startStatusStream()
+  }, { immediate: true })
 })
 
 onBeforeUnmount(() => {
@@ -60,11 +65,11 @@ function markPageReady(routePath: string): void {
 <template>
   <div
     class="map-shell"
-    :class="{ 'is-mobile': isMobile, 'is-stats': isStatsPage, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }"
+    :class="{ 'is-mobile': isMobile, 'is-repeaters': isRepeatersPage, 'has-document-scroll': hasDocumentScroll, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }"
   >
     <SiteHeader>
       <template #summary>
-        <div class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
+        <div v-if="!isRepeatersPage" class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
           <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
             <span class="sr-only">{{ label }}</span>
           </span>
@@ -76,7 +81,7 @@ function markPageReady(routePath: string): void {
         </RouterLink>
       </template>
       <template #legend>
-        <div class="header-legend">
+        <div v-if="!isRepeatersPage" class="header-legend">
           <div class="legend">
             <span
               v-for="(label, state) in repeaterStateLabels"

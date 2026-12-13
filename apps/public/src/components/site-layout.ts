@@ -10,6 +10,7 @@ const navigationLinks: readonly NavigationLink[] = [
   { href: '/topology', label: '拓扑图' },
   { href: '/map', label: '地图' },
   { href: '/stats', label: '统计' },
+  { href: '/repeaters', label: '中继列表' },
 ]
 
 export const SiteHeader = defineComponent({

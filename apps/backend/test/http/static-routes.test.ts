@@ -18,11 +18,9 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const adminRoot = join(directory, 'admin')
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
-  const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"></head><body>public app</body></html>'
-  const repeaterTemplate = '<html><head><title>默认标题</title><script type="module" src="/assets/repeaters.js"></script></head><body><div id="app"></div></body></html>'
+  const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"><script type="module" src="/assets/app.js"></script></head><body>public app</body></html>'
   const siteLayout = await buildSiteLayout()
   writeFileSync(join(publicRoot, 'index.html'), publicTemplate)
-  writeFileSync(join(publicRoot, 'repeaters.html'), repeaterTemplate)
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(siteLayout))
   writeFileSync(join(adminRoot, 'index.html'), 'admin app')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
@@ -31,6 +29,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const app = Fastify()
   context.after(() => app.close())
   await app.register(fastifyCompress)
+  const events = [{ date: '2025-06-28', description: 'BR5AI 中继正式启用。' }]
   await app.register(registerStaticRoutes, {
     adminRoot,
     nodeDefinitions: parseNodeDefinitions({
@@ -45,6 +44,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     }),
     publicRoot,
     publicSiteUrl: 'https://radio.example.test',
+    repeaterEvents: events,
   })
 
   const publicResponse = await app.inject('/')
@@ -104,7 +104,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.ok(crawlerBody.includes(siteLayout.footer))
   const navigation = /<nav\b[^>]*>([\s\S]*?)<\/nav>/.exec(crawlerBody)?.[1]
   assert.ok(navigation)
-  assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats'])
+  assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats', '/repeaters'])
   const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
   const repeaterNames = repeaterCards.map(match => match[2])
   assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1903'])
@@ -138,8 +138,15 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     ['BR5BB </script> $&', []],
     ['节点 1903', []],
   ])
-  assert.equal(repeaterPage.body.split('</head>')[1], repeaterTemplate.split('</head>')[1])
-  assert.match(repeaterPage.body, /<script type="module" src="\/assets\/repeaters\.js"><\/script>/)
+  const repeaterEvents = /<script type="application\/json" id="repeater-events-data">([^<]*)<\/script>/.exec(repeaterPage.body)?.[1]
+  assert.ok(repeaterEvents)
+  assert.deepEqual(JSON.parse(repeaterEvents), events)
+  assert.equal(repeaterPage.body.split('</head>')[1], publicTemplate.split('</head>')[1])
+  assert.match(repeaterPage.body, /<script type="module" src="\/assets\/app\.js"><\/script>/)
+  assert.doesNotMatch(crawlerResponse.body, /<script type="module"/)
+  const repeaterApi = await app.inject('/api/repeaters')
+  assert.equal(repeaterApi.statusCode, 200)
+  assert.deepEqual(repeaterApi.json(), { list: repeaterList, events })
   assert.notEqual(repeaterPage.headers.etag, crawlerResponse.headers.etag)
   assert.doesNotMatch(String(repeaterPage.headers.vary), /\buser-agent\b/i)
   assert.equal((await app.inject({ headers: crawlerHeaders, url: '/repeaters/' })).body, repeaterPage.body)
@@ -208,6 +215,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.ok((await inferred.inject({ headers, url: '/topology' })).body.includes('href="https://radio.example.test/"'))
   const emptyRepeaterPage = await inferred.inject({ headers, url: '/repeaters' })
   assert.match(emptyRepeaterPage.body, /id="repeater-list-data">[^<]*"itemListElement":\[\]/)
+  assert.match(emptyRepeaterPage.body, /id="repeater-events-data">\[\]<\/script>/)
   assert.ok(emptyRepeaterPage.body.includes('href="https://radio.example.test/repeaters"'))
   assert.ok((await inferred.inject({ headers, url: '/robots.txt' })).body.includes('Sitemap: https://radio.example.test/sitemap.xml'))
 })

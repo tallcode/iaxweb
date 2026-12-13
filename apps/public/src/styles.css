@@ -65,7 +65,7 @@ body {
     'footer';
 }
 
-.map-shell.is-stats {
+.map-shell.has-document-scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -162,12 +162,12 @@ body {
   .map-header {
     --status-dot-size: 0.42rem;
 
-    grid-template-columns: minmax(0, 1fr) minmax(min(80%, 15rem), 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr);
     gap: 0.5rem 0.65rem;
     padding: 0.65rem 0.7rem;
   }
 
-  .page-nav {
+  &:not(.is-repeaters) .page-nav a:not([href='/repeaters']) {
     display: none;
   }
 
@@ -179,9 +179,13 @@ body {
       'footer';
   }
 
-  .site-footer {
+  &:not(.is-repeaters) .site-footer {
     display: none;
   }
+}
+
+.map-shell.is-repeaters .map-header {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (orientation: landscape) {
