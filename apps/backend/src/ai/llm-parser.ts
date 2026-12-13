@@ -2,10 +2,10 @@ import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
 import type { TranscriptTurn } from './callsign-evidence.js'
 import type { CallsignExtraction, PreparedCallsignExtraction } from './callsign-extraction.js'
 import type { LlmClientOptions } from './llm-client.js'
-import type { LlmConfigFilePaths } from './llm-config-files.js'
-import { isCallsignExtractionSchema, prepareCallsignExtraction, resolveCallsign } from './callsign-extraction.js'
+import type { LlmConfigFilePaths, LoadedLlmConfig } from './llm-config-files.js'
+import { prepareCallsignExtraction, resolveCallsign } from './callsign-extraction.js'
 import { LlmClient } from './llm-client.js'
-import { LlmConfigFiles } from './llm-config-files.js'
+import { loadLlmConfig } from './llm-config-files.js'
 import { correctExplanationText } from './phonetic-corrector.js'
 
 export { LlmError } from './llm-client.js'
@@ -30,12 +30,12 @@ const TRIGGER = /[b布补]/i
 // The raw ASR text is preserved. Phonetic correction only opens the entry gate.
 export class LlmParser {
   private readonly client: LlmClient
-  private readonly files: LlmConfigFiles
+  private readonly config: LoadedLlmConfig | undefined
   private readonly isDeepSeek: boolean
 
   constructor(private readonly options: LlmParserOptions) {
     this.client = new LlmClient(options)
-    this.files = new LlmConfigFiles(options)
+    this.config = loadLlmConfig(options)
     this.isDeepSeek = /(?:^|\.)deepseek\.com$/i.test(new URL(options.baseUrl).hostname)
   }
 
@@ -45,9 +45,8 @@ export class LlmParser {
     metadata: Omit<TranscriptTurn, 'text'> = { id: 'current' },
     signal?: AbortSignal,
   ): Promise<ParsedTranscript | undefined> {
-    const prompt = this.files.loadPrompt()
-    const schema = this.files.loadSchema()
-    if (!prompt || !schema || !isCallsignExtractionSchema(schema.object))
+    const config = this.config
+    if (!config)
       return undefined
     if (!TRIGGER.test(transcript) && !TRIGGER.test(correctExplanationText(transcript).text))
       return {}
@@ -60,13 +59,13 @@ export class LlmParser {
       max_tokens: 6500,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: `${prompt}\n\n只输出符合以下schema的JSON：\n${JSON.stringify(schema.object)}` },
+        { role: 'system', content: config.systemPrompt },
         { role: 'user', content: JSON.stringify({ current: { ...metadata, text: transcript }, history: turns }) },
       ],
     }
     const raw = parseJsonObject(await this.client.requestWithRetry(body, signal))
-    const prepared = raw && prepareCallsignExtraction(raw, { ...metadata, text: transcript }, turns, schema.object)
-    if (!prepared || schema.validate(prepared.extraction))
+    const prepared = raw && prepareCallsignExtraction(raw, { ...metadata, text: transcript }, turns, config.schema)
+    if (!prepared || config.validate(prepared.extraction))
       return {}
     // A text correction must wait until feature and tail exact matches have
     // had their turn. Only exact text evidence and direct high spelled self

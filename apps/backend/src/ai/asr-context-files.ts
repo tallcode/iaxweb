@@ -8,59 +8,56 @@ const MAX_SUPER_HOTWORDS = 50
 const HOTWORD_MAX_NON_ASCII_LENGTH = 15
 const HOTWORD_MAX_ASCII_PARTS = 7
 
-// Hotword and background files are re-read before every ASR request so edits
-// take effect on the next segment without restarting the service.
-export class AsrContextFiles {
-  private lastHotwords: Record<string, number> | undefined
+export interface AsrContext {
+  readonly background: string | undefined
+  readonly hotwords: Record<string, number> | undefined
+}
 
-  constructor(
-    private readonly hotwordsPath: string,
-    private readonly backgroundPath: string,
-  ) {}
+export function loadAsrContext(hotwordsPath: string, backgroundPath: string): AsrContext {
+  return {
+    background: readBackground(backgroundPath),
+    hotwords: readHotwords(hotwordsPath),
+  }
+}
 
-  readHotwords(): Record<string, number> | undefined {
-    let raw: string
-    try {
-      raw = readFileSync(this.hotwordsPath, 'utf8')
-    }
-    catch (error) {
-      if (!isMissingFile(error))
-        console.warn(`${logTimestamp()} [AI]: 热词文件读取失败 ${this.hotwordsPath}: ${errorMessage(error)}`)
-      return this.lastHotwords
-    }
-
-    try {
-      const validated = validateHotwords(JSON.parse(raw))
-      this.lastHotwords = validated
-      return validated
-    }
-    catch (error) {
-      // Keep the last good table so a typo while editing does not disable
-      // hotwords entirely.
-      console.warn(`${logTimestamp()} [AI]: 热词文件解析失败，沿用上次有效配置: ${errorMessage(error)}`)
-      return this.lastHotwords
-    }
+function readHotwords(path: string): Record<string, number> | undefined {
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  }
+  catch (error) {
+    if (!isMissingFile(error))
+      console.warn(`${logTimestamp()} [AI]: 热词文件读取失败 ${path}: ${errorMessage(error)}`)
+    return undefined
   }
 
-  readBackground(): string | undefined {
-    let text: string
-    try {
-      text = readFileSync(this.backgroundPath, 'utf8').trim()
-    }
-    catch (error) {
-      if (!isMissingFile(error))
-        console.warn(`${logTimestamp()} [AI]: 背景文件读取失败 ${this.backgroundPath}: ${errorMessage(error)}`)
-      return undefined
-    }
-
-    if (!text)
-      return undefined
-    if (text.length > CONTEXT_CHAR_LIMIT) {
-      console.warn(`${logTimestamp()} [AI]: 背景文本超过 ${CONTEXT_CHAR_LIMIT} 字，已截断（${text.length} 字）`)
-      return text.slice(0, CONTEXT_CHAR_LIMIT)
-    }
-    return text
+  try {
+    return validateHotwords(JSON.parse(raw))
   }
+  catch (error) {
+    console.warn(`${logTimestamp()} [AI]: 热词文件解析失败，本次启动不使用热词 ${path}: ${errorMessage(error)}`)
+    return undefined
+  }
+}
+
+function readBackground(path: string): string | undefined {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8').trim()
+  }
+  catch (error) {
+    if (!isMissingFile(error))
+      console.warn(`${logTimestamp()} [AI]: 背景文件读取失败 ${path}: ${errorMessage(error)}`)
+    return undefined
+  }
+
+  if (!text)
+    return undefined
+  if (text.length > CONTEXT_CHAR_LIMIT) {
+    console.warn(`${logTimestamp()} [AI]: 背景文本超过 ${CONTEXT_CHAR_LIMIT} 字，已截断（${text.length} 字）`)
+    return text.slice(0, CONTEXT_CHAR_LIMIT)
+  }
+  return text
 }
 
 // Validates the hotword file against the DashScope instant-vocabulary limits

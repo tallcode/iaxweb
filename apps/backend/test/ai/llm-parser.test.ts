@@ -223,34 +223,57 @@ test('resolve preserves a direct spelled self and makes no further model request
 
 test.todo('known deferred counterexample: no-self intersection can accept an explicit repetition of the other station (TODO.md)')
 
-test('prompt/schema reload fails closed, including a valid legacy scalar schema', async () => {
-  const own = mkdtempSync(join(tmpdir(), 'iaxweb-prompt-reload-'))
+test('keeps the prompt and schema loaded at construction until a new parser is created', async (context) => {
+  const own = mkdtempSync(join(tmpdir(), 'iaxweb-llm-snapshot-'))
+  context.after(() => rmSync(own, { recursive: true, force: true }))
   const prompt = join(own, 'prompt.txt')
   const modelSchema = join(own, 'schema.json')
-  try {
-    writeFileSync(prompt, '第一版JSON')
-    writeFileSync(modelSchema, JSON.stringify(schema))
+  const paths = { promptFile: prompt, schemaFile: modelSchema }
+  writeFileSync(prompt, '第一版JSON')
+  writeFileSync(modelSchema, JSON.stringify(schema))
+  const initial = makeParser(JSON.stringify(extraction), paths)
+
+  writeFileSync(prompt, '第二版JSON')
+  writeFileSync(modelSchema, '{')
+  assert.equal((await initial.parser.parse(TEXT))?.callsign, 'BD5XXX')
+  assert.ok(initial.calls[0]!.body.messages[0]!.content.startsWith('第一版JSON'))
+
+  const unavailable = makeParser(JSON.stringify(extraction), paths)
+  writeFileSync(modelSchema, JSON.stringify(schema))
+  assert.equal(await unavailable.parser.parse(TEXT), undefined)
+  assert.equal(unavailable.calls.length, 0)
+
+  const updated = makeParser(JSON.stringify(extraction), paths)
+  assert.equal((await updated.parser.parse(TEXT))?.callsign, 'BD5XXX')
+  assert.ok(updated.calls[0]!.body.messages[0]!.content.startsWith('第二版JSON'))
+})
+
+test('unavailable prompt or unsupported schema skips extraction', async (context) => {
+  const own = mkdtempSync(join(tmpdir(), 'iaxweb-llm-unavailable-'))
+  context.after(() => rmSync(own, { recursive: true, force: true }))
+  const prompt = join(own, 'prompt.txt')
+  const modelSchema = join(own, 'schema.json')
+  async function assertUnavailable() {
     const { parser, calls } = makeParser(JSON.stringify(extraction), { promptFile: prompt, schemaFile: modelSchema })
-    assert.equal((await parser.parse(TEXT))?.callsign, 'BD5XXX')
-    writeFileSync(prompt, '第二版JSON')
-    assert.equal((await parser.parse(TEXT))?.callsign, 'BD5XXX')
-    assert.ok(calls[1]!.body.messages[0]!.content.includes('第二版JSON'))
-    const incompatible = structuredClone(schema)
-    incompatible.properties.selfCallsigns.items.properties.quote = { type: 'number' }
-    for (const invalid of ['', '{', '[]', JSON.stringify({ type: 'object', properties: { selfCallsign: { type: 'string' } } }), JSON.stringify(incompatible)]) {
-      writeFileSync(modelSchema, invalid)
-      assert.equal(await parser.parse(TEXT), undefined)
-    }
-    writeFileSync(modelSchema, JSON.stringify(schema))
-    writeFileSync(prompt, ' ')
     assert.equal(await parser.parse(TEXT), undefined)
-    rmSync(prompt)
-    assert.equal(await parser.parse(TEXT), undefined)
-    assert.equal(calls.length, 2)
+    assert.equal(calls.length, 0)
   }
-  finally {
-    rmSync(own, { recursive: true, force: true })
+
+  writeFileSync(prompt, '提取呼号')
+  await assertUnavailable()
+  const legacy = { type: 'object', properties: { selfCallsign: { type: 'string' } } }
+  const incompatible = structuredClone(schema)
+  incompatible.properties.selfCallsigns.items.properties.quote = { type: 'number' }
+  const invalidKeyword = { ...schema, unknownKeyword: true }
+  for (const invalid of ['', '{', '[]', JSON.stringify(legacy), JSON.stringify(incompatible), JSON.stringify(invalidKeyword)]) {
+    writeFileSync(modelSchema, invalid)
+    await assertUnavailable()
   }
+  writeFileSync(modelSchema, JSON.stringify(schema))
+  writeFileSync(prompt, ' ')
+  await assertUnavailable()
+  rmSync(prompt)
+  await assertUnavailable()
 })
 
 test('handles fences, malformed replies and transport retries without semantic rechecks', async () => {

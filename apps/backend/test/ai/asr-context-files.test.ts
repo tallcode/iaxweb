@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { AsrContextFiles, validateHotwords } from '../../src/ai/asr-context-files.js'
+import { loadAsrContext, validateHotwords } from '../../src/ai/asr-context-files.js'
 
 test('validates hotword entries', (t) => {
   t.mock.method(console, 'warn', () => {})
@@ -51,35 +51,28 @@ test('caps the total number of hotwords', (t) => {
   assert.equal(Object.keys(validated).length, 2_000)
 })
 
-test('reloads hotword and background files on every read', (t) => {
+test('retains the ASR context loaded at startup and tolerates missing or invalid files', (t) => {
   t.mock.method(console, 'warn', () => {})
   const dir = mkdtempSync(join(tmpdir(), 'iaxweb-ai-'))
   try {
     const hotwordsPath = join(dir, 'hotwords.json')
     const backgroundPath = join(dir, 'background.txt')
-    const files = new AsrContextFiles(hotwordsPath, backgroundPath)
+    const missing = loadAsrContext(hotwordsPath, backgroundPath)
+    assert.deepEqual(missing, { background: undefined, hotwords: undefined })
 
-    assert.equal(files.readHotwords(), undefined)
-    assert.equal(files.readBackground(), undefined)
+    writeFileSync(hotwordsPath, JSON.stringify({ CQ: 5, 坏权重: 9 }))
+    writeFileSync(backgroundPath, ' 背景文字\n')
+    const loaded = loadAsrContext(hotwordsPath, backgroundPath)
+    assert.deepEqual(loaded, { background: '背景文字', hotwords: { CQ: 5 } })
+    assert.deepEqual(missing, { background: undefined, hotwords: undefined })
 
-    writeFileSync(hotwordsPath, JSON.stringify({ CQ: 5 }))
-    writeFileSync(backgroundPath, '背景文字')
-    assert.deepEqual(files.readHotwords(), { CQ: 5 })
-    assert.equal(files.readBackground(), '背景文字')
-
-    writeFileSync(hotwordsPath, JSON.stringify({ 签到: 4 }))
-    assert.deepEqual(files.readHotwords(), { 签到: 4 })
-
-    // A broken edit keeps the last good table instead of dropping hotwords.
     writeFileSync(hotwordsPath, '{oops')
-    assert.deepEqual(files.readHotwords(), { 签到: 4 })
-
-    // Entries failing validation are skipped, valid ones survive.
-    writeFileSync(hotwordsPath, JSON.stringify({ 呼叫: 3, 坏权重: 9 }))
-    assert.deepEqual(files.readHotwords(), { 呼叫: 3 })
+    writeFileSync(backgroundPath, '新背景')
+    assert.deepEqual(loaded, { background: '背景文字', hotwords: { CQ: 5 } })
+    assert.deepEqual(loadAsrContext(hotwordsPath, backgroundPath), { background: '新背景', hotwords: undefined })
 
     writeFileSync(backgroundPath, '')
-    assert.equal(files.readBackground(), undefined)
+    assert.equal(loadAsrContext(hotwordsPath, backgroundPath).background, undefined)
   }
   finally {
     rmSync(dir, { force: true, recursive: true })
@@ -91,9 +84,8 @@ test('truncates background text at the context limit', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'iaxweb-ai-'))
   try {
     const backgroundPath = join(dir, 'background.txt')
-    const files = new AsrContextFiles(join(dir, 'missing.json'), backgroundPath)
     writeFileSync(backgroundPath, '字'.repeat(450))
-    const background = files.readBackground()
+    const { background } = loadAsrContext(join(dir, 'missing.json'), backgroundPath)
     assert.ok(background)
     assert.equal(background.length, 400)
   }

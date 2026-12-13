@@ -1,7 +1,7 @@
 import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
 import type { TranscriptTurn } from './callsign-evidence.js'
 import type { Candidate, Confidence, Decision, DecisionOptions, Input, Span } from './callsign-policy.js'
-import { decide } from './callsign-policy.js'
+import { decide, hasOneLetterSuffix } from './callsign-policy.js'
 import { deriveStandardSpelling, validSpelling } from './callsign-spelling.js'
 import { correctExplanationText } from './phonetic-corrector.js'
 import { compileSchema } from './schema-validator.js'
@@ -85,12 +85,12 @@ export function isCallsignExtractionSchema(schema: Record<string, unknown>): boo
 
 const shapeValidators = new WeakMap<Record<string, unknown>, (value: unknown) => string | undefined>()
 
-function shapeValidator(schema: Record<string, unknown>): ((value: unknown) => string | undefined) | undefined {
-  if (!isCallsignExtractionSchema(schema))
-    return undefined
+export function compileCallsignExtractionShape(schema: Record<string, unknown>): ((value: unknown) => string | undefined) | undefined {
   const cached = shapeValidators.get(schema)
   if (cached)
     return cached
+  if (!isCallsignExtractionSchema(schema))
+    return undefined
   // Format failures are removed per candidate; all unknown fields, missing
   // fields and wrong value types still invalidate the entire response.
   const shape = structuredClone(schema)
@@ -129,7 +129,10 @@ function spans(turn: TranscriptTurn | undefined, quote: string): Span[] {
 }
 
 function selfCandidate(entry: CallsignExtraction['selfCallsigns'][number], current: TranscriptTurn, spelling: CallsignExtraction['spelledCallsigns']): Candidate | undefined {
-  const evidence = spans(current, entry.quote)
+  const quotes = spans(current, entry.quote)
+  const evidence = entry.type === 'compact' && entry.callsign && hasOneLetterSuffix(entry.callsign)
+    ? quotes.filter(({ start, end }) => !/[A-Z0-9]/i.test(`${current.text[start - 1] ?? ''}${current.text[end] ?? ''}`.normalize('NFKC')))
+    : quotes
   const identities = spans(current, entry.identityEvidence)
   const anchored = identities.some(a => evidence.some(b => a.end <= b.start))
   const linked = entry.type === 'compact'
@@ -167,7 +170,7 @@ function cleanEvidence(raw: CallsignExtraction, current: TranscriptTurn): Callsi
 }
 
 export function prepareCallsignExtraction(value: unknown, current: TranscriptTurn, history: readonly TranscriptTurn[], schema: Record<string, unknown>): PreparedCallsignExtraction | undefined {
-  const validate = shapeValidator(schema)
+  const validate = compileCallsignExtractionShape(schema)
   if (!validate || validate(value))
     return undefined
   const raw = value as CallsignExtraction

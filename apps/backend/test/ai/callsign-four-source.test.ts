@@ -1,5 +1,6 @@
 import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
 import type { CallsignExtraction } from '../../src/ai/callsign-extraction.js'
+import type { Input } from '../../src/ai/callsign-policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -177,11 +178,10 @@ test('high historical spelling supports the longer BG suffix after one omitted l
   }
 })
 
-test('one-letter length differences in high-confidence spelling use the prefix-specific suffix length', () => {
+test('one-letter length differences in high-confidence spelling keep the longer suffix for every prefix', () => {
   for (const prefix of ['BA', 'BB', 'BD', 'BE', 'BG', 'BH', 'BI', 'BY']) {
     const shorter = `${prefix}5GX`
     const longer = `${prefix}5GZX`
-    const expected = prefix === 'BA' || prefix === 'BY' ? shorter : longer
     for (const [self, reference] of [[shorter, longer], [longer, shorter]] as const) {
       const result = decide({
         eligible: true,
@@ -191,10 +191,68 @@ test('one-letter length differences in high-confidence spelling use the prefix-s
         features: [],
         signals: [],
       })
-      assert.equal(result.callsign, expected, `${self} with ${reference}`)
+      assert.equal(result.callsign, longer, `${self} with ${reference}`)
       assert.deepEqual(result.steps.at(-1)?.matched, [reference])
       assert.equal(result.steps.at(-1)?.maxDistance, 1)
     }
+  }
+})
+
+test('independent high-confidence spelling completes a compact self with one suffix letter', () => {
+  const quote = 'Bravo Alpha Five Golf X-ray'
+  const raw: CallsignExtraction = {
+    selfCallsigns: [compact('BA5G')],
+    spelledCallsigns: [{ sourceId: 'current', quote, correctedSpelling: quote, callsign: 'BA5GX', confidence: 'high' }],
+  }
+  const result = resolve(raw, [], [], { id: 'current', text: `这里是 BA5G，${quote}。` })
+  assert.equal(result.callsign, 'BA5GX')
+  assert.equal(result.algorithm, 'stage1_text')
+  assert.equal(result.decision.steps.at(-1)?.maxDistance, 1)
+  const cropped = resolve(raw, [], [], { id: 'current', text: `这里是 BA5GZXY，${quote}。` })
+  assert.equal(cropped.callsign, undefined)
+})
+
+test('a one-letter suffix requires one independent high-confidence spelling within one edit', () => {
+  const input = {
+    eligible: true,
+    hadSelf: true,
+    selves: [{ callsign: 'BA5G', confidence: 'medium', kind: 'compact', spans: [{ sourceId: 'current', start: 4, end: 8 }] }],
+    spellings: [{ callsign: 'BA5GX', confidence: 'high', kind: 'spelling', spans: [{ sourceId: 'previous', start: 0, end: 25 }] }],
+    features: [],
+    signals: [],
+  } satisfies Input
+  const reference = input.spellings[0]!
+  assert.equal(decide({ ...input, spellings: [{ ...reference, confidence: 'medium' }] }).callsign, null)
+  assert.equal(decide({ ...input, spellings: [{ ...reference, spans: input.selves[0]!.spans }] }).callsign, null)
+  assert.equal(decide({ ...input, spellings: [{ ...reference, callsign: 'BA5GZX' }] }).callsign, null)
+  assert.equal(decide({ ...input, spellings: [reference, { ...reference, callsign: 'BA5GY' }] }).callsign, null)
+  assert.equal(decide({
+    ...input,
+    spellings: [],
+    features: [{ callsign: reference.callsign, confidence: 'high', kind: 'feature', spans: [] }],
+    signals: [tail(reference.callsign)],
+  }).callsign, null)
+
+  const result = decide({
+    ...input,
+    selves: [...input.selves, { callsign: 'BA5FX', confidence: 'medium', kind: 'compact', spans: [] }],
+    features: [{ callsign: 'BA5FX', confidence: 'medium', kind: 'feature', spans: [] }],
+  })
+  assert.deepEqual(result.selected.self, ['BA5FX'])
+  assert.equal(result.callsign, 'BA5FX')
+})
+
+test('a four-letter suffix never enters the length comparison in either role', () => {
+  for (const [self, reference] of [['BA5GZX', 'BA5GZXY'], ['BA5GZXY', 'BA5GZX']] as const) {
+    const result = decide({
+      eligible: true,
+      hadSelf: true,
+      selves: [{ callsign: self, confidence: 'medium', kind: 'compact', spans: [] }],
+      spellings: [{ callsign: reference, confidence: 'high', kind: 'spelling', spans: [] }],
+      features: [],
+      signals: [],
+    })
+    assert.equal(result.callsign, null)
   }
 })
 

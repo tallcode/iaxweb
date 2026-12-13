@@ -3,6 +3,7 @@ import type { AiConfig } from '../config.js'
 import type { RecognitionRepository } from '../records/ports.js'
 import type { ReadyVoiceprint } from '../records/types.js'
 import type { SpotEvent } from '../spots/spot-store.js'
+import type { AsrContext } from './asr-context-files.js'
 import type { SegmentRecord, SegmentStore } from './segment-store.js'
 import type { ClosedSegment } from './segmenter.js'
 import type { SpeakerReferenceService } from './speaker-references.js'
@@ -12,7 +13,7 @@ import { saveRecognizedRecording } from '../records/recognition-persistence.js'
 import { RecordingStore } from '../records/recording-store.js'
 import { SignalingService } from '../signaling/service.js'
 import { AsrClient } from './asr-client.js'
-import { AsrContextFiles, logTimestamp } from './asr-context-files.js'
+import { loadAsrContext, logTimestamp } from './asr-context-files.js'
 import { AudioQualityService } from './audio-quality.js'
 import { correctExplanationText } from './corrected-transcript.js'
 import { LlmParser } from './llm-parser.js'
@@ -33,7 +34,7 @@ export interface SegmentRecognitionOptions {
 // request receives the context accumulated by the previous segment.
 export class SegmentRecognition {
   private readonly config: AiConfig
-  private readonly asrContextFiles: AsrContextFiles
+  private readonly asrContext: AsrContext
   private readonly asr: AsrClient
   private readonly llm: LlmParser | undefined
   private readonly onSpot: ((spot: SpotEvent) => void) | undefined
@@ -48,7 +49,7 @@ export class SegmentRecognition {
   constructor(options: SegmentRecognitionOptions) {
     const { config } = options
     this.config = config
-    this.asrContextFiles = new AsrContextFiles(config.hotwordsFile, config.backgroundFile)
+    this.asrContext = loadAsrContext(config.hotwordsFile, config.backgroundFile)
     if (config.persistenceEnabled && !options.repository)
       throw new Error('AI persistence requires an injected recognition repository')
     this.repository = options.repository
@@ -111,8 +112,7 @@ export class SegmentRecognition {
     let featureMatches: Promise<SpeakerMatch[]> | undefined
     try {
       const text = (await this.asr.transcribe(wav, {
-        background: this.asrContextFiles.readBackground(),
-        hotwords: this.asrContextFiles.readHotwords(),
+        ...this.asrContext,
         previous: store.asrContext(),
       }, signal)).trim()
 

@@ -1,4 +1,4 @@
-import { CALLSIGN_PATTERN, CALLSIGN_SOURCE } from '@iaxweb/contracts'
+import { CALLSIGN_PATTERN, CALLSIGN_PREFIX_SOURCE, CALLSIGN_SOURCE } from '@iaxweb/contracts'
 import { distance } from 'fastest-levenshtein'
 
 export type Confidence = 'low' | 'medium' | 'high'
@@ -44,10 +44,15 @@ export interface DecisionOptions {
 const rank = { low: 1, medium: 2, high: 3 } as const
 const calls = (items: readonly Candidate[]) => [...new Set(items.map(item => item.callsign))].sort()
 const isFull = (callsign: string) => CALLSIGN_PATTERN.test(callsign)
+const ONE_LETTER_SUFFIX_PATTERN = new RegExp(`^${CALLSIGN_PREFIX_SOURCE}\\d[A-Z]$`)
 // A valid suffix is separate from a damaged full-looking callsign. Do not turn
 // BG5FGBR/BG5G1 into a suffix or search a valid substring inside them.
 const isSuffix = (callsign: string) => /^(?:[A-Z]{3}|\d[A-Z]{2,3})$/.test(callsign)
 const downgrade = (level: Confidence): Confidence | null => level === 'high' ? 'medium' : level === 'medium' ? 'low' : null
+
+export function hasOneLetterSuffix(callsign: string): boolean {
+  return ONE_LETTER_SUFFIX_PATTERN.test(callsign)
+}
 
 function highest(items: readonly Candidate[]): Candidate[] {
   const max = Math.max(0, ...items.map(item => rank[item.confidence]))
@@ -85,22 +90,22 @@ function independent(left: Candidate, right: Candidate): boolean {
 }
 
 function callDistance(self: string, reference: string): number {
-  return distance(self, isFull(self) ? reference : reference.slice(-self.length))
+  return distance(self, isFull(self) || hasOneLetterSuffix(self) ? reference : reference.slice(-self.length))
 }
 
 function selectSpellingCorrection(compact: string, spelled: string): string {
-  if (compact.length === spelled.length)
-    return spelled
-
-  // A one-letter length difference between valid full calls shares the
-  // prefix and district. BA and BY favor the two-letter suffix.
-  const preferShorter = compact.startsWith('BA') || compact.startsWith('BY')
-  return (spelled.length < compact.length) === preferShorter ? spelled : compact
+  return compact.length > spelled.length ? compact : spelled
 }
 
 export function decide(input: Input, options: DecisionOptions = {}): Decision {
-  const self = highest(input.selves
-    .filter(item => isFull(item.callsign) || isSuffix(item.callsign))
+  const fullOrSuffixSelf = input.selves.filter(item => isFull(item.callsign) || isSuffix(item.callsign))
+  // Independent spelling can complete a one-letter self report when no
+  // complete call or recognized suffix is available as an anchor.
+  const shortSelf = fullOrSuffixSelf.length === 0
+    ? input.selves.filter(item => item.kind === 'compact' && hasOneLetterSuffix(item.callsign))
+    : []
+  const useShortSelf = shortSelf.length > 0
+  const self = highest((useShortSelf ? shortSelf : fullOrSuffixSelf)
     .map(item => item.kind === 'compact' && item.confidence === 'high' ? { ...item, confidence: 'medium' as const } : item))
   const spelling = highest(input.spellings.filter(item => isFull(item.callsign)))
   const feature = highest(input.features.filter(item => isFull(item.callsign)))
@@ -127,7 +132,7 @@ export function decide(input: Input, options: DecisionOptions = {}): Decision {
       && anchors.some(item => item.kind === 'spelling' && isFull(item.callsign))) {
       return { ...result, callsign: anchors[0]!.callsign, reason: 'unique_high_spelled_self', effectiveSelfConfidence: 'high' }
     }
-    if (calls(anchors).length > 1 || anchors.some(item => !isFull(item.callsign)))
+    if (calls(anchors).length > 1 || (!useShortSelf && anchors.some(item => !isFull(item.callsign))))
       level = downgrade(level!)
     if (!level)
       return { ...result, reason: 'self_downgraded_to_empty' }
@@ -144,8 +149,8 @@ export function decide(input: Input, options: DecisionOptions = {}): Decision {
   const eligible = (items: Candidate[]) => items.filter(item => level === 'low' ? item.confidence === 'high' : item.confidence !== 'low')
   const stages: Array<{ source: Step['source'], items: Candidate[] }> = [
     { source: 'spelling', items: eligible(spelling) },
-    ...(origin === 'self' ? [{ source: 'feature' as const, items: eligible(feature) }] : []),
-    ...(level !== 'low' ? [{ source: 'tail' as const, items: tail }] : []),
+    ...(origin === 'self' && !useShortSelf ? [{ source: 'feature' as const, items: eligible(feature) }] : []),
+    ...(level !== 'low' && !useShortSelf ? [{ source: 'tail' as const, items: tail }] : []),
   ]
   let ambiguity: Set<string> | undefined
   const canCorrect = options.allowCompactCorrection !== false && origin === 'self'

@@ -138,9 +138,9 @@ cp examples/ai/simple/prompt.txt config/prompt.txt
 cp examples/ai/schema.json config/schema.json
 ```
 
-- 模型提取原文中的自报和字母解释法证据，由程序匹配最终呼号。程序每次解析时重新读取提示词与 Schema。文件缺失、不可读或无效时跳过呼号解析，已生成的转写仍可使用。
+- 模型提取原文中的自报和字母解释法证据，由程序匹配最终呼号。后端启动时一起加载并校验提示词与 Schema。文件缺失、不可读或无效时跳过呼号解析，语音转写照常进行。更新这两个文件后重启后端。
 - `AI_LLM_PUBLISH_SPOT=false` 会关闭公开 AI Spots 面板、实时发布和历史返回。该设置可与后台转写、记录和人工审核独立使用。
-- 可通过 `AI_HOTWORDS_FILE` 和 `AI_BACKGROUND_FILE` 为 ASR 指定热词与背景文件。默认路径为 `config/hotwords.json` 和 `config/background.txt`，保存后下一次转写生效。 [背景示例](examples/ai/background.txt)
+- 可通过 `AI_HOTWORDS_FILE` 和 `AI_BACKGROUND_FILE` 为 ASR 指定热词与背景文件。后端启动时从 `config/hotwords.json` 和 `config/background.txt` 或指定路径读取。配置缺失或不可用时省略对应的热词或背景，语音转写照常进行。更新文件后重启后端。[背景示例](examples/ai/background.txt)
 
 ### 记录管理与账号
 
