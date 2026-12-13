@@ -31,9 +31,12 @@ const isHub = computed(() => props.node.TYPE === 'HUB')
 const isOnline = computed(() => props.node.ONLINE === true)
 const transmitSource = computed(() => isOnline.value && !isHub.value ? props.node.TX_SOURCE ?? null : null)
 const hasAudio = computed(() => isHub.value && props.node.AUDIO === true)
-const listenerCount = computed(() => Number.isInteger(props.node.LISTENERS) && (props.node.LISTENERS ?? 0) >= 0
-  ? props.node.LISTENERS ?? 0
-  : 0)
+const showListenerCount = computed(() => isOnline.value && hasAudio.value)
+const listenerSummary = computed(() => {
+  const listeners = props.node.LISTENERS ?? 0
+  const count = Number.isInteger(listeners) && listeners >= 0 ? listeners : 0
+  return `${count} 人收听中`
+})
 const isExpanded = ref(false)
 const displayName = computed(() => props.isMobile && !isExpanded.value
   ? props.node.NAME || props.nodeId
@@ -52,14 +55,12 @@ const cardClasses = computed(() => [
   hasAudio.value ? 'has-audio' : '',
   isExpanded.value ? 'mobile-expanded' : '',
 ])
-const ariaLabel = computed(() => isHub.value
-  ? `${props.nodeId} ${displayName.value}，HUB，${isOnline.value ? '在线' : '离线'}${hasAudio.value ? `，${listenerCount.value}人正在监听` : ''}`
-  : [
-      `${props.nodeId} ${displayName.value}`,
-      ...repeaterModes.value.map(({ mode }) => mode),
-      isOnline.value ? '在线' : '离线',
-      ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
-    ].join('，'))
+const ariaLabel = computed(() => [
+  `${props.nodeId} ${displayName.value}`,
+  ...(isHub.value ? ['HUB'] : repeaterModes.value.map(({ mode }) => mode)),
+  showListenerCount.value ? listenerSummary.value : isOnline.value ? '在线' : '离线',
+  ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
+].join('，'))
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   day: '2-digit',
@@ -199,11 +200,12 @@ function transmitLabel(value: TransmitSource): string {
         </div>
         <div class="node-status">
           <span class="node-state">
-            <span v-if="!transmitSource" class="online-label">
+            <span v-if="showListenerCount" class="online-label listener-count">{{ listenerSummary }}</span>
+            <span v-else-if="transmitSource" class="tx-label">{{ transmitLabel(transmitSource) }}</span>
+            <span v-else class="online-label">
               <i class="dot" :class="isOnline ? 'online' : 'offline'" />
               <span>{{ isOnline ? '在线' : '离线' }}</span>
             </span>
-            <span v-else class="tx-label">{{ transmitLabel(transmitSource) }}</span>
           </span>
           <time v-if="!isHub && !transmitSource" :datetime="node.LAST_TX_AT || ''">
             {{ node.LAST_TX_AT ? `上次 ${timeFormatter.format(new Date(node.LAST_TX_AT))}` : '暂无发射记录' }}
@@ -211,12 +213,6 @@ function transmitLabel(value: TransmitSource): string {
         </div>
       </div>
       <div v-if="hasAudio" ref="audioControlsElement" class="node-audio" :class="{ 'is-playing': isPlaying }">
-        <span class="listener-count" :title="`${listenerCount}人正在监听`" :aria-label="`${listenerCount}人正在监听`">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M16 11a4 4 0 1 0-3.45-6A4 4 0 0 0 16 11ZM8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8 1c-1.2 0-2.33.28-3.34.77A7.45 7.45 0 0 1 15.5 19v1H22v-1c0-3.31-2.69-6-6-6ZM8 14c-3.87 0-7 2.69-7 6h14c0-3.31-3.13-6-7-6Z" />
-          </svg>
-          <span>{{ listenerCount }}</span>
-        </span>
         <div class="spectrum" aria-hidden="true" />
         <button
           class="audio-toggle"
