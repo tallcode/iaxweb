@@ -32,6 +32,7 @@ export interface NodeStatusFields {
   LINK: string[]
   LOCATION: PublicNodeStatus['LOCATION']
   ME: number
+  MODE: PublicNodeStatus['MODE']
   NAME: string
   ONLINE: boolean
   RXKEYED: boolean

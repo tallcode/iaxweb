@@ -93,13 +93,13 @@ body > .map-header .page-nav {
 }
 
 .repeater-mode[data-mode='FM' i] {
-  border-color: var(--tx-remote-border);
-  color: var(--tx-remote-text);
+  border-color: #348b60;
+  color: var(--status-online);
 }
 
 .repeater-mode[data-mode='C4FM' i] {
-  border-color: var(--tx-local-border);
-  color: var(--tx-local-text);
+  border-color: var(--tx-remote-border);
+  color: var(--tx-remote-text);
 }
 
 .repeater-details {

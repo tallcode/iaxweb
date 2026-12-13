@@ -101,14 +101,54 @@
 }
 
 .node-name {
+  display: flex;
+  align-items: center;
+  gap: 0.26rem;
   min-height: 0;
   margin: 0;
-  overflow: hidden;
   font-size: 0.8rem;
   font-weight: 650;
   line-height: 1.15;
+}
+
+.node-name-text {
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.node-modes {
+  display: inline-flex;
+  flex: none;
+  gap: 0.12rem;
+  margin-inline-start: auto;
+}
+
+.node-mode {
+  display: inline-grid;
+  box-sizing: border-box;
+  inline-size: 0.9lh;
+  block-size: 1lh;
+  border: 1px solid;
+  border-radius: 0.2rem;
+  cursor: help;
+  place-items: center;
+}
+
+.node-mode-letter {
+  font-size: 0.65em;
+  line-height: 1;
+}
+
+.node-mode[data-mode='FM'] {
+  border-color: #348b60;
+  color: var(--status-online);
+}
+
+.node-mode[data-mode='C4FM'] {
+  border-color: var(--tx-remote-border);
+  color: var(--tx-remote-text);
 }
 
 .hub .node-name {
@@ -323,8 +363,17 @@
   }
 
   .node-name {
+    gap: 0.18rem;
     font-size: 0.8rem;
     line-height: 1.2;
+  }
+
+  .node-modes {
+    gap: 0.08rem;
+  }
+
+  .node-mode {
+    inline-size: 0.8lh;
   }
 
   .node-meta,

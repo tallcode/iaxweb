@@ -118,6 +118,7 @@ const publicNodeStatusSchema = z.object({
   LINK: z.array(z.string()).optional(),
   LISTENERS: z.number().int().nonnegative().optional(),
   LOCATION: nodeLocationSchema.optional(),
+  MODE: z.array(z.string()).optional(),
   NAME: z.string().optional(),
   ONLINE: z.boolean().optional(),
   TX_SOURCE: transmitSourceSchema.optional(),

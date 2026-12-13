@@ -25,6 +25,7 @@ let activePointerId: number | undefined
 
 const TAP_MAXIMUM_MS = 250
 const TAP_VISIBLE_MINIMUM_MS = 2_000
+const MODE_BADGES = [{ mode: 'FM', label: 'F' }, { mode: 'C4FM', label: 'C' }]
 
 const isHub = computed(() => props.node.TYPE === 'HUB')
 const isOnline = computed(() => props.node.ONLINE === true)
@@ -37,6 +38,12 @@ const isExpanded = ref(false)
 const displayName = computed(() => props.isMobile && !isExpanded.value
   ? props.node.NAME || props.nodeId
   : props.node.DESC || props.node.NAME || props.nodeId)
+const repeaterModes = computed(() => {
+  if (props.node.TYPE !== 'REPEATER' || !props.node.MODE)
+    return []
+  const configuredModes = new Set(props.node.MODE.map(mode => mode.trim().toUpperCase()))
+  return MODE_BADGES.filter(({ mode }) => configuredModes.has(mode))
+})
 const cardClasses = computed(() => [
   'node',
   isHub.value ? 'hub' : 'repeater',
@@ -47,7 +54,12 @@ const cardClasses = computed(() => [
 ])
 const ariaLabel = computed(() => isHub.value
   ? `${props.nodeId} ${displayName.value}，HUB，${isOnline.value ? '在线' : '离线'}${hasAudio.value ? `，${listenerCount.value}人正在监听` : ''}`
-  : `${props.nodeId} ${displayName.value}，${isOnline.value ? '在线' : '离线'}${transmitSource.value ? `，${transmitLabel(transmitSource.value)}` : ''}`)
+  : [
+      `${props.nodeId} ${displayName.value}`,
+      ...repeaterModes.value.map(({ mode }) => mode),
+      isOnline.value ? '在线' : '离线',
+      ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
+    ].join('，'))
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   day: '2-digit',
@@ -172,7 +184,12 @@ function transmitLabel(value: TransmitSource): string {
     @contextmenu.prevent
   >
     <p class="node-name">
-      {{ displayName }}
+      <span class="node-name-text">{{ displayName }}</span>
+      <span v-if="repeaterModes.length" class="node-modes" aria-hidden="true">
+        <span v-for="{ mode, label } in repeaterModes" :key="mode" class="node-mode" :data-mode="mode" :title="mode">
+          <span class="node-mode-letter">{{ label }}</span>
+        </span>
+      </span>
     </p>
     <div class="node-footer">
       <div class="node-details">

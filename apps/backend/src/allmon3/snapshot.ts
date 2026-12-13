@@ -19,8 +19,9 @@ export function buildSnapshot(
       ...defaultNodeStatus(node, definition),
       ...detail,
       ...definitionFields(definition),
-      // Node coordinates come from the local configuration.
+      // Node coordinates and repeater modes come from the local configuration.
       LOCATION: definition?.LOCATION,
+      MODE: definition?.TYPE === 'REPEATER' ? definition.MODE : undefined,
       ...(overrides[node] ? { DESC: overrides[node] } : {}),
     }
   }
@@ -81,6 +82,8 @@ function publicNodeStatus(status: NodeStatus, listeners?: number, spotPublishing
     publicStatus.LISTENERS = listeners ?? 0
   if (status.LOCATION !== undefined)
     publicStatus.LOCATION = status.LOCATION
+  if (status.TYPE === 'REPEATER' && status.MODE !== undefined)
+    publicStatus.MODE = status.MODE
   if (status.NAME !== undefined)
     publicStatus.NAME = status.NAME
   if (status.ONLINE !== undefined)

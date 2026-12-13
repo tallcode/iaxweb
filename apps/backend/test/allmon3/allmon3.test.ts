@@ -2,6 +2,7 @@ import type { NodeConfig, NodeDefinitions, NodeStatus, StatusSnapshot } from '..
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { publicStatusSnapshotSchema } from '@iaxweb/contracts'
 
 import {
   buildSnapshot,
@@ -17,7 +18,7 @@ import { findSourceRepeaterId } from '../../src/allmon3/source-repeater.js'
 
 const definitions: NodeDefinitions = {
   1900: { AUDIO: true, LINK: ['1901'], TYPE: 'HUB' },
-  1901: { FREQ: '145.400MHz/-0.6MHz/TSQ88.5Hz', GB: '156330106', NAME: 'BR5AI', TYPE: 'REPEATER' },
+  1901: { FREQ: '145.400MHz/-0.6MHz/TSQ88.5Hz', GB: '156330106', MODE: ['FM', 'C4FM'], NAME: 'BR5AI', TYPE: 'REPEATER' },
 }
 
 test('attributes audio to the sole local transmitter reachable through established links', () => {
@@ -94,7 +95,7 @@ test('follows monitor links in the direction audio can flow', () => {
 
 test('builds defaults immediately when live details are missing', () => {
   const details = new Map<string, NodeStatus>([
-    ['1900', { DESC: 'Hub', ME: 1900, ONLINE: true }],
+    ['1900', { DESC: 'Hub', ME: 1900, MODE: ['FM'], ONLINE: true }],
   ])
   const snapshot = buildSnapshot(new Set(['1900', '1901']), details, {}, definitions)
 
@@ -106,6 +107,9 @@ test('builds defaults immediately when live details are missing', () => {
   assert.equal(snapshot['1901']?.FREQ, '145.400MHz/-0.6MHz/TSQ88.5Hz')
   assert.equal(snapshot['1901']?.GB, '156330106')
   assert.equal(snapshot['1901']?.NAME, 'BR5AI')
+  const publicSnapshot = publicStatusSnapshotSchema.parse(publicStatusSnapshot(snapshot))
+  assert.equal(publicSnapshot['1900']?.MODE, undefined)
+  assert.deepEqual(publicSnapshot['1901']?.MODE, ['FM', 'C4FM'])
 })
 
 test('builds a sorted snapshot and applies name overrides', () => {
