@@ -70,13 +70,22 @@
     0 0.8rem 2.2rem rgb(0 0 0 / 24%);
 }
 
+.node-kind,
+.node-mode {
+  border-radius: 0.2rem;
+}
+
+.node-kind,
+.node-mode-letter {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .node-kind {
   display: inline-flex;
   align-items: center;
   min-height: 1.15rem;
   padding: 0.08rem 0.34rem;
   border: 1px solid #4f999b;
-  border-radius: 999px;
   color: #a5e0df;
   font-size: 0.56rem;
   font-weight: 700;
@@ -131,7 +140,6 @@
   inline-size: 0.9lh;
   block-size: 1lh;
   border: 1px solid;
-  border-radius: 0.2rem;
   cursor: pointer;
   place-items: center;
 }
