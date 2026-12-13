@@ -162,12 +162,12 @@ body {
   .map-header {
     --status-dot-size: 0.42rem;
 
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(min(80%, 15rem), 1fr);
     gap: 0.5rem 0.65rem;
     padding: 0.65rem 0.7rem;
   }
 
-  &:not(.is-repeaters) .page-nav a:not([href='/repeaters']) {
+  .page-nav {
     display: none;
   }
 

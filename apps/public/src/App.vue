@@ -67,7 +67,7 @@ function markPageReady(routePath: string): void {
     class="map-shell"
     :class="{ 'is-mobile': isMobile, 'is-repeaters': isRepeatersPage, 'has-document-scroll': hasDocumentScroll, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }"
   >
-    <SiteHeader>
+    <SiteHeader v-if="!isMobile || !isRepeatersPage">
       <template #summary>
         <div v-if="!isRepeatersPage" class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
           <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">

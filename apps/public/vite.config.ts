@@ -3,6 +3,8 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { buildSiteLayout } from './build/site-layout.js'
 
+let repeaterData = ''
+
 export default defineConfig({
   build: {
     rollupOptions: {
@@ -16,6 +18,18 @@ export default defineConfig({
   plugins: [
     vue(),
     tailwindcss(),
+    {
+      name: 'public-repeater-data',
+      apply: 'serve',
+      async configureServer(server) {
+        const { tsImport } = await import('tsx/esm/api')
+        const { loadDevRepeaterData }: typeof import('./build/repeater-data.js') = await tsImport('./build/repeater-data.ts', import.meta.url)
+        repeaterData = loadDevRepeaterData(message => server.config.logger.warn(message))
+      },
+      transformIndexHtml(html) {
+        return html.replace('</head>', () => `  ${repeaterData}\n  </head>`)
+      },
+    },
     {
       name: 'public-site-layout',
       apply: 'build',

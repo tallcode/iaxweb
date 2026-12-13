@@ -1,62 +1,25 @@
 <script setup lang="ts">
-import type { RepeaterPageData } from '../repeater-data'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { parseRepeaterEvents, parseRepeaterList, readRepeaterPageData, REPEATER_PAGE_TITLE } from '../repeater-data'
+import { onMounted } from 'vue'
+import { parseRepeaterEvents, parseRepeaterList, REPEATER_PAGE_TITLE } from '../repeater-data'
 
 const emit = defineEmits<{ pageReady: [] }>()
-const directory = shallowRef(readEmbeddedDirectory())
-const state = ref<'loading' | 'ready' | 'error'>(directory.value ? 'ready' : 'loading')
-let request: AbortController | undefined
+const directory = parseRepeaterList(document.getElementById('repeater-list-data')?.textContent ?? '')
+const events = parseRepeaterEvents(document.getElementById('repeater-events-data')?.textContent ?? '')
 
 const shortTitle = '联网中继列表'
-const title = computed(() => directory.value?.list.name ?? REPEATER_PAGE_TITLE)
-const titlePrefix = computed(() => title.value.endsWith(shortTitle) ? title.value.slice(0, -shortTitle.length) : '')
-const events = computed(() => directory.value?.events ?? [])
+const title = directory?.name ?? REPEATER_PAGE_TITLE
+const titlePrefix = title.endsWith(shortTitle) ? title.slice(0, -shortTitle.length) : ''
 
-const rows = computed(() => (directory.value?.list.itemListElement ?? []).map(({ name, additionalProperty }) => {
+const rows = (directory?.itemListElement ?? []).map(({ name, additionalProperty }) => {
   const modes = additionalProperty.find(property => property.propertyID === 'mode')?.value
   return {
     name,
     modes: modes?.length ? modes : ['未配置'],
     details: additionalProperty.filter(property => property.propertyID !== 'mode'),
   }
-}))
-
-onMounted(() => {
-  emit('pageReady')
-  if (!directory.value)
-    void load()
 })
-onBeforeUnmount(() => request?.abort())
 
-function readEmbeddedDirectory(): RepeaterPageData | undefined {
-  const events = document.getElementById('repeater-events-data')
-  if (!events)
-    return undefined
-  const list = parseRepeaterList(document.getElementById('repeater-list-data')?.textContent ?? '')
-  if (list)
-    return { list, events: parseRepeaterEvents(events.textContent ?? '') }
-}
-
-async function load(): Promise<void> {
-  const controller = new AbortController()
-  request = controller
-  state.value = 'loading'
-  try {
-    const response = await fetch('/api/repeaters', { signal: controller.signal })
-    if (!response.ok)
-      throw new Error('Repeater directory request failed')
-    const data = readRepeaterPageData(await response.json())
-    if (!data)
-      throw new Error('Invalid repeater directory data')
-    directory.value = data
-    state.value = 'ready'
-  }
-  catch {
-    if (!controller.signal.aborted)
-      state.value = 'error'
-  }
-}
+onMounted(() => emit('pageReady'))
 
 function formatEventDate(date: string): string {
   const [year, month, day] = date.split('-')
@@ -93,15 +56,6 @@ function formatEventDate(date: string): string {
         </RouterLink>
       </li>
     </ul>
-    <p v-else-if="state === 'loading'" class="repeater-empty" role="status">
-      正在加载中继台资料…
-    </p>
-    <div v-else-if="state === 'error'" class="repeater-empty" role="status">
-      暂时无法加载中继台资料。
-      <button type="button" @click="load">
-        重试
-      </button>
-    </div>
     <p v-else class="repeater-empty">
       暂无中继台资料
     </p>

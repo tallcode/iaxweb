@@ -49,10 +49,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
 
   const publicResponse = await app.inject('/')
   const publicIndex = publicResponse.body
-  const metadata = /<script type="application\/ld\+json" id="repeater-list-data">([^<]*)<\/script>/.exec(publicIndex)?.[1]
-  assert.ok(metadata)
-  assert.ok(publicIndex.indexOf(metadata) < publicIndex.indexOf('</head>'))
-  assert.deepEqual(JSON.parse(metadata), {
+  const crawlerList = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     'name': '浙江省业余无线电联网中继列表',
@@ -74,7 +71,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
         { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
       ],
     })),
-  })
+  }
   assert.equal(publicIndex.split('</head>')[1], publicTemplate.split('</head>')[1])
   assert.equal(publicResponse.headers['cache-control'], 'public, max-age=0, must-revalidate')
   assert.ok(publicResponse.headers.etag)
@@ -94,7 +91,9 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.match(String(publicResponse.headers.vary), /\buser-agent\b/i)
   assert.match(String(crawlerResponse.headers.vary), /\buser-agent\b/i)
   assert.ok(crawlerResponse.body.includes('<link rel="canonical" href="https://radio.example.test/">'))
-  assert.ok(crawlerResponse.body.includes(metadata))
+  const crawlerMetadata = /<script type="application\/ld\+json" id="repeater-list-data">([^<]*)<\/script>/.exec(crawlerResponse.body)?.[1]
+  assert.ok(crawlerMetadata)
+  assert.deepEqual(JSON.parse(crawlerMetadata), crawlerList)
   assert.match(crawlerResponse.body, /<title>浙江省业余无线电联网中继列表<\/title>/)
   const crawlerBody = crawlerResponse.body.split('</head>')[1]!
   assert.match(crawlerBody, /<h1>浙江省业余无线电联网中继列表<\/h1>/)
@@ -104,7 +103,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.ok(crawlerBody.includes(siteLayout.footer))
   const navigation = /<nav\b[^>]*>([\s\S]*?)<\/nav>/.exec(crawlerBody)?.[1]
   assert.ok(navigation)
-  assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats', '/repeaters'])
+  assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats'])
   const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
   const repeaterNames = repeaterCards.map(match => match[2])
   assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1903'])
@@ -124,6 +123,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.ok(repeaterPage.body.includes('<link rel="canonical" href="https://radio.example.test/repeaters">'))
   const repeaterMetadata = /<script type="application\/ld\+json" id="repeater-list-data">([^<]*)<\/script>/.exec(repeaterPage.body)?.[1]
   assert.ok(repeaterMetadata)
+  assert.ok(repeaterPage.body.indexOf(repeaterMetadata) < repeaterPage.body.indexOf('</head>'))
   const repeaterList = parseRepeaterList(repeaterMetadata)
   assert.ok(repeaterList)
   assert.deepEqual(repeaterList.itemListElement.map(repeater => [
@@ -144,9 +144,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.equal(repeaterPage.body.split('</head>')[1], publicTemplate.split('</head>')[1])
   assert.match(repeaterPage.body, /<script type="module" src="\/assets\/app\.js"><\/script>/)
   assert.doesNotMatch(crawlerResponse.body, /<script type="module"/)
-  const repeaterApi = await app.inject('/api/repeaters')
-  assert.equal(repeaterApi.statusCode, 200)
-  assert.deepEqual(repeaterApi.json(), { list: repeaterList, events })
+  assert.equal((await app.inject('/api/repeaters')).statusCode, 404)
   assert.notEqual(repeaterPage.headers.etag, crawlerResponse.headers.etag)
   assert.doesNotMatch(String(repeaterPage.headers.vary), /\buser-agent\b/i)
   assert.equal((await app.inject({ headers: crawlerHeaders, url: '/repeaters/' })).body, repeaterPage.body)
@@ -169,14 +167,19 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   for (const [route, canonical, title] of [
     ['/', '/', '浙江业余无线电中继台实时状态与在线收听'],
     ['/topology', '/', '浙江业余无线电中继台实时状态与在线收听'],
+    ['/topology/', '/', '浙江业余无线电中继台实时状态与在线收听'],
+    ['/map', '/map', '浙江业余无线电中继台地图与覆盖预测'],
     ['/map/', '/map', '浙江业余无线电中继台地图与覆盖预测'],
     ['/stats', '/stats', '浙江业余无线电中继台通联统计'],
+    ['/stats/', '/stats', '浙江业余无线电中继台通联统计'],
   ] as const) {
     const response = await app.inject(route)
     assert.ok(response.body.includes(`<link rel="canonical" href="https://radio.example.test${canonical}">`))
     assert.deepEqual([...response.body.matchAll(/<title>([^<]+)<\/title>/g)].map(entry => entry[1]), [title])
     assert.equal([...response.body.matchAll(/name="description"/g)].length, 1)
     assert.ok(!response.body.includes('默认描述'))
+    assert.ok(response.body.includes(`<script type="application/ld+json" id="repeater-list-data">${repeaterMetadata}</script>`))
+    assert.ok(response.body.includes(`<script type="application/json" id="repeater-events-data">${repeaterEvents}</script>`))
     assert.equal(response.body.split('</head>')[1], publicTemplate.split('</head>')[1])
   }
   assert.equal((await app.inject('/admin/reviews/one')).body, 'admin app')

@@ -138,12 +138,6 @@ body > .map-header .page-nav {
   margin: 0;
 }
 
-.repeater-empty button {
-  color: #c5e3e2;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .repeater-note {
   margin: 0.75rem 0 0;
 }

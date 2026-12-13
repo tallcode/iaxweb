@@ -10,6 +10,7 @@ import { connect } from '@nats-io/transport-node'
 import Fastify from 'fastify'
 import { AdminAuth } from './admin/auth.js'
 import { LoginRateLimiter } from './admin/login-rate-limiter.js'
+import { loadAsrContext } from './ai/asr-context-files.js'
 import { AudioQualityService } from './ai/audio-quality.js'
 import { AiService } from './ai/service.js'
 import { SpeakerReferenceService } from './ai/speaker-references.js'
@@ -45,6 +46,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   if (aiNodeIds.length > 0 && aiConfig.llm.enabled && !aiConfig.llm.apiKey)
     throw new Error(`AI_LLM_API_KEY is required when AI_LLM_ENABLED=true for nodes: ${aiNodeIds.join(', ')}`)
 
+  const asrContext = aiNodeIds.length > 0 ? loadAsrContext(aiConfig.hotwordsFile, aiConfig.backgroundFile) : undefined
   const recordRepository = aiConfig.persistenceEnabled ? new RecordRepository(aiConfig.databaseFile) : undefined
   const audioQuality = new AudioQualityService()
   const speakerReferences = recordRepository
@@ -70,8 +72,9 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     onChange: snapshot => audioRuntime.streams.publishSnapshot(snapshot),
   })
 
-  const aiService = aiNodeIds.length > 0
+  const aiService = asrContext
     ? new AiService({
+        asrContext,
         config: aiConfig,
         audioQuality,
         getSourceRepeaterId: nodeId => allmon3.sourceRepeaterId(nodeId),

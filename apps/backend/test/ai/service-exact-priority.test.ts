@@ -84,6 +84,7 @@ for (const source of ['feature', 'tail', 'empty', 'text'] as const) {
       AI_LLM_SCHEMA_FILE: fileURLToPath(new URL('../../../../examples/ai/schema.json', import.meta.url)),
     })
     const recognition = new SegmentRecognition({
+      asrContext: { background: undefined, hotwords: {} },
       config,
       repository,
       speakerReferences: {

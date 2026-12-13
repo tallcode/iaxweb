@@ -13,7 +13,7 @@ test('validates hotword entries', (t) => {
     validateHotwords({ CQ: 5, 抄收: 4, 超热词: 50 }),
     { CQ: 5, 抄收: 4, 超热词: 50 },
   )
-  assert.equal(validateHotwords({}), undefined)
+  assert.deepEqual(validateHotwords({}), {})
   assert.equal(validateHotwords(['CQ']), undefined)
   assert.equal(validateHotwords({ CQ: 6 }), undefined)
   assert.equal(validateHotwords({ CQ: 0 }), undefined)
@@ -51,25 +51,32 @@ test('caps the total number of hotwords', (t) => {
   assert.equal(Object.keys(validated).length, 2_000)
 })
 
-test('retains the ASR context loaded at startup and tolerates missing or invalid files', (t) => {
+test('requires usable hotwords at startup and retains the ASR context after load', (t) => {
   t.mock.method(console, 'warn', () => {})
   const dir = mkdtempSync(join(tmpdir(), 'iaxweb-ai-'))
   try {
     const hotwordsPath = join(dir, 'hotwords.json')
     const backgroundPath = join(dir, 'background.txt')
-    const missing = loadAsrContext(hotwordsPath, backgroundPath)
-    assert.deepEqual(missing, { background: undefined, hotwords: undefined })
+    assert.throws(() => loadAsrContext(hotwordsPath, backgroundPath), /热词文件加载失败.*hotwords\.json/)
+    assert.throws(() => loadAsrContext(dir, backgroundPath), /热词文件加载失败/)
+
+    for (const invalid of ['{oops', '[]', '{"CQ":9}']) {
+      writeFileSync(hotwordsPath, invalid)
+      assert.throws(() => loadAsrContext(hotwordsPath, backgroundPath), /热词文件加载失败.*hotwords\.json/)
+    }
+
+    writeFileSync(hotwordsPath, '{}')
+    assert.deepEqual(loadAsrContext(hotwordsPath, backgroundPath), { background: undefined, hotwords: {} })
 
     writeFileSync(hotwordsPath, JSON.stringify({ CQ: 5, 坏权重: 9 }))
     writeFileSync(backgroundPath, ' 背景文字\n')
     const loaded = loadAsrContext(hotwordsPath, backgroundPath)
     assert.deepEqual(loaded, { background: '背景文字', hotwords: { CQ: 5 } })
-    assert.deepEqual(missing, { background: undefined, hotwords: undefined })
 
-    writeFileSync(hotwordsPath, '{oops')
+    writeFileSync(hotwordsPath, '{"CQ":3}')
     writeFileSync(backgroundPath, '新背景')
     assert.deepEqual(loaded, { background: '背景文字', hotwords: { CQ: 5 } })
-    assert.deepEqual(loadAsrContext(hotwordsPath, backgroundPath), { background: '新背景', hotwords: undefined })
+    assert.deepEqual(loadAsrContext(hotwordsPath, backgroundPath), { background: '新背景', hotwords: { CQ: 3 } })
 
     writeFileSync(backgroundPath, '')
     assert.equal(loadAsrContext(hotwordsPath, backgroundPath).background, undefined)
@@ -83,9 +90,11 @@ test('truncates background text at the context limit', (t) => {
   t.mock.method(console, 'warn', () => {})
   const dir = mkdtempSync(join(tmpdir(), 'iaxweb-ai-'))
   try {
+    const hotwordsPath = join(dir, 'hotwords.json')
     const backgroundPath = join(dir, 'background.txt')
+    writeFileSync(hotwordsPath, '{}')
     writeFileSync(backgroundPath, '字'.repeat(450))
-    const { background } = loadAsrContext(join(dir, 'missing.json'), backgroundPath)
+    const { background } = loadAsrContext(hotwordsPath, backgroundPath)
     assert.ok(background)
     assert.equal(background.length, 400)
   }

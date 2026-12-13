@@ -40,6 +40,7 @@ test('ASR and history survive rejected/unknown quality while only passed audio s
   })
   const config = loadAiConfig({ AI_PERSISTENCE_ENABLED: 'true', AI_LLM_ENABLED: 'true', AI_LLM_STAGE2_ENABLED: 'true', AI_RECORDINGS_DIR: directory })
   const recognition = new SegmentRecognition({
+    asrContext: { background: undefined, hotwords: {} },
     config,
     onSpot: (spot) => { spots.push(spot) },
     repository: { insert: repository.insert.bind(repository), updateAutomaticCallsign: repository.updateAutomaticCallsign.bind(repository), find: repository.find.bind(repository) },

@@ -64,7 +64,6 @@ body {
   color: #96a4b7;
   font-size: 0.72rem;
   line-height: 1;
-  white-space: nowrap;
   text-decoration: none;
   transition:
     color 160ms ease,

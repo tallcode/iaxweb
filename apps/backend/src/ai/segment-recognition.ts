@@ -13,7 +13,7 @@ import { saveRecognizedRecording } from '../records/recognition-persistence.js'
 import { RecordingStore } from '../records/recording-store.js'
 import { SignalingService } from '../signaling/service.js'
 import { AsrClient } from './asr-client.js'
-import { loadAsrContext, logTimestamp } from './asr-context-files.js'
+import { logTimestamp } from './asr-context-files.js'
 import { AudioQualityService } from './audio-quality.js'
 import { correctExplanationText } from './corrected-transcript.js'
 import { LlmParser } from './llm-parser.js'
@@ -23,6 +23,7 @@ import { encodeWav } from './wav.js'
 const LIVE_SPEAKER_TIMEOUT_MS = 20_000
 
 export interface SegmentRecognitionOptions {
+  asrContext: AsrContext
   config: AiConfig
   onSpot?: (spot: SpotEvent) => void
   repository?: RecognitionRepository
@@ -49,7 +50,7 @@ export class SegmentRecognition {
   constructor(options: SegmentRecognitionOptions) {
     const { config } = options
     this.config = config
-    this.asrContext = loadAsrContext(config.hotwordsFile, config.backgroundFile)
+    this.asrContext = options.asrContext
     if (config.persistenceEnabled && !options.repository)
       throw new Error('AI persistence requires an injected recognition repository')
     this.repository = options.repository

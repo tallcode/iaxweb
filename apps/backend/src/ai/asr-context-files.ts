@@ -10,34 +10,30 @@ const HOTWORD_MAX_ASCII_PARTS = 7
 
 export interface AsrContext {
   readonly background: string | undefined
-  readonly hotwords: Record<string, number> | undefined
+  readonly hotwords: Record<string, number>
 }
 
 export function loadAsrContext(hotwordsPath: string, backgroundPath: string): AsrContext {
+  const hotwords = readHotwords(hotwordsPath)
   return {
     background: readBackground(backgroundPath),
-    hotwords: readHotwords(hotwordsPath),
+    hotwords,
   }
 }
 
-function readHotwords(path: string): Record<string, number> | undefined {
-  let raw: string
+function readHotwords(path: string): Record<string, number> {
+  let parsed: unknown
   try {
-    raw = readFileSync(path, 'utf8')
+    parsed = JSON.parse(readFileSync(path, 'utf8'))
   }
   catch (error) {
-    if (!isMissingFile(error))
-      console.warn(`${logTimestamp()} [AI]: 热词文件读取失败 ${path}: ${errorMessage(error)}`)
-    return undefined
+    throw new Error(`热词文件加载失败 ${path}: ${errorMessage(error)}`, { cause: error })
   }
 
-  try {
-    return validateHotwords(JSON.parse(raw))
-  }
-  catch (error) {
-    console.warn(`${logTimestamp()} [AI]: 热词文件解析失败，本次启动不使用热词 ${path}: ${errorMessage(error)}`)
-    return undefined
-  }
+  const hotwords = validateHotwords(parsed)
+  if (!hotwords)
+    throw new Error(`热词文件加载失败 ${path}: 需要有效的 {"词": 权重} JSON 对象`)
+  return hotwords
 }
 
 function readBackground(path: string): string | undefined {
@@ -62,16 +58,17 @@ function readBackground(path: string): string | undefined {
 
 // Validates the hotword file against the DashScope instant-vocabulary limits
 // (weights 1..5 or 50, entry length rules, 2000 total, 50 super hotwords).
-// Invalid entries are skipped with a warning instead of failing the request.
+// A nonempty object must contain at least one valid entry.
 export function validateHotwords(value: unknown): Record<string, number> | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     console.warn(`${logTimestamp()} [AI]: 热词文件必须是 {"词": 权重} 形式的 JSON 对象`)
     return undefined
   }
 
+  const entries = Object.entries(value as Record<string, unknown>)
   const result: Record<string, number> = {}
   let superCount = 0
-  for (const [word, weight] of Object.entries(value as Record<string, unknown>)) {
+  for (const [word, weight] of entries) {
     if (Object.keys(result).length >= MAX_HOTWORDS) {
       console.warn(`${logTimestamp()} [AI]: 热词数量超过 ${MAX_HOTWORDS}，多余词条已忽略`)
       break
@@ -95,7 +92,7 @@ export function validateHotwords(value: unknown): Record<string, number> | undef
     result[word] = weight
   }
 
-  return Object.keys(result).length > 0 ? result : undefined
+  return entries.length === 0 || Object.keys(result).length > 0 ? result : undefined
 }
 
 function isValidHotwordText(word: string): boolean {
