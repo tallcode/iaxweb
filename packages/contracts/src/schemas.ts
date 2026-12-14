@@ -138,7 +138,10 @@ export const noticeSchema = z.object({
   title: z.string().trim().min(1),
   content: z.string().trim().min(1),
   startAt: z.iso.datetime({ offset: true }),
-  endAt: z.iso.datetime({ offset: true }).optional(),
+  endAt: z.preprocess(
+    value => value === '' || value === null ? undefined : value,
+    z.iso.datetime({ offset: true }).optional(),
+  ),
 }).refine(item => !item.endAt || Date.parse(item.endAt) > Date.parse(item.startAt))
 
 export const statusStreamMessageSchema = z.discriminatedUnion('type', [
