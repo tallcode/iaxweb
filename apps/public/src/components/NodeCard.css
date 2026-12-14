@@ -1,8 +1,10 @@
 .node {
+  --node-detail-row-height: 1.15rem;
+
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 0.38rem;
+  gap: 0.25rem;
   width: 14rem;
   padding: 0.73rem;
   border: 1px solid #354254;
@@ -75,15 +77,16 @@
   border-radius: 0.2rem;
 }
 
-.node-kind,
+.node-kind-letter,
 .node-mode-letter {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  transform: translateY(1px);
 }
 
 .node-kind {
   display: inline-flex;
   align-items: center;
-  min-height: 1.15rem;
+  min-height: var(--node-detail-row-height);
   padding: 0.08rem 0.34rem;
   border: 1px solid #4f999b;
   color: #a5e0df;
@@ -123,6 +126,7 @@
 .node-name-text {
   min-width: 0;
   overflow: hidden;
+  line-height: 1.2rem;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -146,7 +150,7 @@
 
 .node-mode-letter {
   font-size: 0.65em;
-  line-height: 1;
+  line-height: calc(1em - 1px);
 }
 
 .node-mode[data-mode='FM'] {
@@ -171,7 +175,8 @@
 .node-meta {
   display: flex;
   align-items: center;
-  min-height: 1.2rem;
+  min-height: var(--node-detail-row-height);
+  margin-bottom: 0.18rem;
   overflow: hidden;
   line-height: 1.1;
   white-space: nowrap;
@@ -197,6 +202,7 @@
   gap: 0.5rem;
   color: #aeb8c6;
   font-size: 0.7rem;
+  line-height: 1.3;
 }
 
 .node-footer {
@@ -433,7 +439,7 @@
   .node.mobile-expanded {
     z-index: 1;
     display: flex;
-    gap: 0.38rem;
+    gap: 0.25rem;
     width: min(14rem, calc(100vw - 2rem));
     padding: 0.73rem;
   }

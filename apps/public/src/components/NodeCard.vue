@@ -195,7 +195,9 @@ function transmitLabel(value: TransmitSource): string {
     <div class="node-footer">
       <div class="node-details">
         <div class="node-meta">
-          <span v-if="isHub" class="node-kind">HUB</span>
+          <span v-if="isHub" class="node-kind">
+            <span class="node-kind-letter">HUB</span>
+          </span>
           <span v-else class="node-frequency">{{ node.FREQ || '频率未配置' }}</span>
         </div>
         <div class="node-status">
