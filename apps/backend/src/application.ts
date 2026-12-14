@@ -24,6 +24,7 @@ import { registerNotFoundHandler } from './http/not-found.js'
 import { registerPublicRoutes } from './http/public-routes.js'
 import { registerStaticRoutes } from './http/static-routes.js'
 import { registerWebSocketRoutes } from './http/websocket-routes.js'
+import { watchNotices } from './notices.js'
 import { RecordRepository } from './records/record-repository.js'
 import { StatsCache } from './records/stats-cache.js'
 import { loadRepeaterEvents } from './repeater-events.js'
@@ -151,10 +152,16 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   })
 
   let shuttingDown = false
+  let stopNotices: (() => void) | undefined
   let stopWebSocketHeartbeat: (() => void) | undefined
 
   async function start(): Promise<void> {
     await app.ready()
+    stopNotices = watchNotices(
+      resolve(repositoryRoot, 'config/notices.json'),
+      notices => streams.publishNotices(notices),
+      message => app.log.warn(message),
+    )
     speakerReferences?.start()
     stopWebSocketHeartbeat = startWebSocketHeartbeat(app.websocketServer)
 
@@ -172,6 +179,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     app.log.info({ signal }, 'Shutting down')
 
     try {
+      stopNotices?.()
       allmon3.stop()
       aiService?.stop()
       speakerReferences?.stop()

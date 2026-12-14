@@ -1,4 +1,4 @@
-import type { PublicStatusSnapshot, SpotEvent } from '@iaxweb/contracts'
+import type { Notice, PublicStatusSnapshot, SpotEvent } from '@iaxweb/contracts'
 import type { StatusConnectionState } from '../services/status-presentation'
 import { NO_CALLSIGN } from '@iaxweb/contracts'
 import { defineStore } from 'pinia'
@@ -11,6 +11,7 @@ const MAX_CACHED_SPOTS = 1_000
 export const useStatusStore = defineStore('status', () => {
   const statusSnapshot = ref<PublicStatusSnapshot>({})
   const hasInitialSnapshot = ref(false)
+  const notices = ref<Notice[]>([])
   const connectionState = ref<StatusConnectionState>('connecting')
   const spotsById = ref(new Map<string, SpotEvent>())
   const spotHistoryReady = ref(false)
@@ -38,8 +39,12 @@ export const useStatusStore = defineStore('status', () => {
     connectionState.value = 'connecting'
     streamClient = new StatusStreamClient({
       onConnecting: () => connectionState.value = 'reconnecting',
-      onExpired: () => statusSnapshot.value = markSnapshotOffline(statusSnapshot.value),
+      onExpired: () => {
+        statusSnapshot.value = markSnapshotOffline(statusSnapshot.value)
+        notices.value = []
+      },
       onInvalidMessage: () => connectionState.value = 'invalid-data',
+      onNotices: items => notices.value = items,
       onOpen: () => connectionState.value = 'waiting-snapshot',
       onSnapshot: (nextSnapshot) => {
         statusSnapshot.value = nextSnapshot
@@ -98,6 +103,7 @@ export const useStatusStore = defineStore('status', () => {
     aiSpotEnabled,
     connectionState,
     hasInitialSnapshot,
+    notices,
     recentSpots,
     spotHistoryReady,
     startStatusStream,

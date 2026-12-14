@@ -11,6 +11,7 @@ import type {
   audioStateSchema,
   createUserSchema,
   loginSchema,
+  noticeSchema,
   persistedRecordSchema,
   publicStatsSchema,
   publicStatusRuntimeSnapshotSchema,
@@ -39,6 +40,7 @@ export type PublicStatusSnapshot = z.output<typeof publicStatusSnapshotSchema>
 export type PublicNodeRuntimeStatus = PublicStatusRuntimeSnapshot[string]
 export type PublicStatusRuntimeSnapshot = z.output<typeof publicStatusRuntimeSnapshotSchema>
 export type StatusStreamMessage = z.output<typeof statusStreamMessageSchema>
+export type Notice = z.output<typeof noticeSchema>
 export type SpotEvent = z.output<typeof spotEventSchema>
 export type PublicStats = z.output<typeof publicStatsSchema>
 export type StatsDay = PublicStats['today']['day']
@@ -90,6 +92,7 @@ export {
   manualCallsignSchema,
   manualRecognitionSchema,
   nodeLocationSchema,
+  noticeSchema,
   persistedRecordSchema,
   publicStatsSchema,
   publicStatusSnapshotSchema,

@@ -133,7 +133,16 @@ const publicNodeRuntimeStatusSchema = publicNodeStatusSchema.pick({
   TX_SOURCE: true,
 }).strict()
 export const publicStatusRuntimeSnapshotSchema = z.record(publicNodeIdSchema, publicNodeRuntimeStatusSchema)
+export const noticeSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  title: z.string().trim().min(1),
+  content: z.string().trim().min(1),
+  startAt: z.iso.datetime({ offset: true }),
+  endAt: z.iso.datetime({ offset: true }).optional(),
+}).refine(item => !item.endAt || Date.parse(item.endAt) > Date.parse(item.startAt))
+
 export const statusStreamMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('notices'), notices: z.array(noticeSchema) }),
   z.object({ type: z.literal('snapshot'), nodes: publicStatusSnapshotSchema }),
   z.object({ type: z.literal('state'), nodes: publicStatusRuntimeSnapshotSchema }),
   z.object({ type: z.literal('history'), spots: spotHistorySchema }),

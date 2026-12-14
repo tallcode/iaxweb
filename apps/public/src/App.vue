@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import NoticeButton from './components/NoticeButton.vue'
 import { SiteFooter, SiteHeader } from './components/site-layout'
 import SpotPanel from './components/SpotPanel.vue'
 import { useMobileLayout } from './composables/use-mobile-layout'
@@ -11,7 +12,7 @@ import { repeaterStateLabels, repeaterSummaryDots } from './services/status-pres
 import { useStatusStore } from './stores/status-store'
 
 const statusStore = useStatusStore()
-const { aiSpotEnabled, hasInitialSnapshot, recentSpots, spotHistoryReady, statusSnapshot } = storeToRefs(statusStore)
+const { aiSpotEnabled, hasInitialSnapshot, notices, recentSpots, spotHistoryReady, statusSnapshot } = storeToRefs(statusStore)
 const route = useRoute()
 const isMobile = useMobileLayout()
 const isStatsPage = computed(() => route.name === 'stats')
@@ -37,10 +38,7 @@ onMounted(() => {
   syncViewportHeight()
   window.addEventListener('resize', syncViewportHeight)
   window.visualViewport?.addEventListener('resize', syncViewportHeight)
-  watch(() => route.matched.length > 0 && !isRepeatersPage.value, (needsStatus) => {
-    if (needsStatus)
-      statusStore.startStatusStream()
-  }, { immediate: true })
+  statusStore.startStatusStream()
 })
 
 onBeforeUnmount(() => {
@@ -67,12 +65,15 @@ function markPageReady(routePath: string): void {
     class="map-shell"
     :class="{ 'is-mobile': isMobile, 'is-repeaters': isRepeatersPage, 'has-document-scroll': hasDocumentScroll, 'ai-spot-disabled': !showSpotPanel, 'app-pending': !hasEnteredApp }"
   >
-    <SiteHeader v-if="!isMobile || !isRepeatersPage">
+    <SiteHeader>
       <template #summary>
-        <div v-if="!isRepeatersPage" class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
-          <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
-            <span class="sr-only">{{ label }}</span>
-          </span>
+        <div class="header-start">
+          <div class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
+            <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
+              <span class="sr-only">{{ label }}</span>
+            </span>
+          </div>
+          <NoticeButton v-if="notices.length" :notices="notices" />
         </div>
       </template>
       <template #link="{ href, label }">
@@ -81,7 +82,7 @@ function markPageReady(routePath: string): void {
         </RouterLink>
       </template>
       <template #legend>
-        <div v-if="!isRepeatersPage" class="header-legend">
+        <div class="header-legend">
           <div class="legend">
             <span
               v-for="(label, state) in repeaterStateLabels"

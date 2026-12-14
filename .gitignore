@@ -7,4 +7,5 @@ data/
 /models/*.onnx
 config/*
 !config/events.json
+!config/notices.json
 .DS_Store

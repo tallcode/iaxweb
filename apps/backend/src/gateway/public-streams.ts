@@ -1,4 +1,4 @@
-import type { AudioState, PublicNodeStatus, PublicStatusRuntimeSnapshot, StatusStreamMessage } from '@iaxweb/contracts'
+import type { AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, StatusStreamMessage } from '@iaxweb/contracts'
 import type { WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
 import type { SpotEvent } from '../spots/spot-store.js'
@@ -29,6 +29,7 @@ export class PublicStreams {
   private readonly audioClients = new Map<string, Set<WebSocket>>()
   private readonly statusClients = new Map<WebSocket, StatusFrames | undefined>()
   private readonly audioListeners = new Map<string, number>()
+  private noticeFrame: string | undefined
 
   constructor(private readonly options: PublicStreamsOptions) {}
 
@@ -90,6 +91,8 @@ export class PublicStreams {
     client.once('close', () => this.statusClients.delete(client))
     if (snapshot)
       this.sendStatusSnapshot(client, this.statusFrames(snapshot))
+    if (this.noticeFrame)
+      client.send(this.noticeFrame)
   }
 
   publishAudio(nodeId: string, data: Uint8Array | string, binary: boolean): void {
@@ -128,7 +131,18 @@ export class PublicStreams {
   }
 
   publishSpot(spot: SpotEvent): void {
-    const message = JSON.stringify({ type: 'spot', ...spot })
+    this.broadcastStatus(JSON.stringify({ type: 'spot', ...spot }))
+  }
+
+  publishNotices(notices: Notice[]): void {
+    const message = JSON.stringify({ type: 'notices', notices } satisfies StatusStreamMessage)
+    if (message === this.noticeFrame)
+      return
+    this.noticeFrame = message
+    this.broadcastStatus(message)
+  }
+
+  private broadcastStatus(message: string): void {
     for (const client of this.statusClients.keys()) {
       if (client.readyState === client.OPEN)
         client.send(message)

@@ -1,4 +1,4 @@
-import type { PublicStatusRuntimeSnapshot, PublicStatusSnapshot, SpotEvent } from '@iaxweb/contracts'
+import type { Notice, PublicStatusRuntimeSnapshot, PublicStatusSnapshot, SpotEvent } from '@iaxweb/contracts'
 import { spotEventSchema, statusStreamMessageSchema } from '@iaxweb/contracts'
 import { ReconnectingWebSocket } from './reconnecting-websocket'
 
@@ -6,6 +6,7 @@ interface StatusStreamOptions {
   onConnecting: () => void
   onExpired: () => void
   onInvalidMessage: () => void
+  onNotices?: (notices: Notice[]) => void
   onOpen?: () => void
   onSnapshot: (snapshot: PublicStatusSnapshot) => void
   onSpot?: (spot: SpotEvent) => void
@@ -65,6 +66,10 @@ export class StatusStreamClient {
     }
 
     const message = statusStreamMessageSchema.safeParse(parsed).data
+    if (message?.type === 'notices') {
+      options.onNotices?.(message.notices)
+      return
+    }
     if (message?.type === 'history') {
       options.onSpotHistory?.(message.spots)
       return
