@@ -55,7 +55,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
       </span>
     </button>
   </div>
-  <dialog ref="dialog" class="notice-dialog" aria-labelledby="notice-heading" @click.self="dialog?.close()">
+  <dialog ref="dialog" class="site-dialog notice-dialog" aria-labelledby="notice-heading" @click.self="dialog?.close()">
     <header>
       <h2 id="notice-heading">
         通知公告
@@ -164,50 +164,9 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   padding-inline: 0.2rem;
 }
 
-.notice-dialog {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(27rem, calc(100vw - 2rem));
-  max-height: 85dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid #334858;
-  border-radius: 0.8rem;
-  background: #121e2a;
-  color: #ebf3fb;
-  box-shadow: 0 1.6rem 5rem rgb(0 0 0 / 50%);
-}
-
-.notice-dialog::backdrop {
-  background: rgb(4 9 15 / 68%);
-  backdrop-filter: blur(3px);
-}
-
-.notice-dialog header {
-  position: sticky;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 0.75rem 0.5rem 1.35rem;
-  background: inherit;
-}
-
-.notice-dialog h2 {
-  color: #80d7d2;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
 .notice-close {
   width: 2.5rem;
   height: 2.5rem;
-}
-
-.notice-dialog article {
-  padding: 0 1.35rem 1.35rem;
-  overflow-wrap: anywhere;
 }
 
 .notice-dialog article + article {
@@ -221,10 +180,6 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 }
 
 .notice-dialog p {
-  margin-block: 0.75rem 1rem;
-  color: #c1ceda;
-  font-size: 0.9rem;
-  line-height: 1.8;
   white-space: pre-wrap;
 }
 

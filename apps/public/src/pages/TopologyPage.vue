@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ListeningAgreement from '../components/ListeningAgreement.vue'
 import NodeCard from '../components/NodeCard.vue'
 import { useMobileLayout } from '../composables/use-mobile-layout'
 import { buildTopologyEdges, createTopologySignature } from '../services/topology-graph'
@@ -10,6 +11,7 @@ import { useStatusStore } from '../stores/status-store'
 const emit = defineEmits<{ pageReady: [] }>()
 const statusStore = useStatusStore()
 const { hasInitialSnapshot, statusSnapshot } = storeToRefs(statusStore)
+const agreement = ref<InstanceType<typeof ListeningAgreement>>()
 const topologyElement = ref<HTMLElement | null>(null)
 const edgeCanvas = ref<HTMLCanvasElement | null>(null)
 const isMobile = useMobileLayout()
@@ -118,9 +120,11 @@ function scheduleMobileRelayout(): void {
         :node="statusSnapshot[nodeId]!"
         :node-id="nodeId"
         @register="registerNodeElement"
+        @toggle-audio="agreement?.toggle(nodeId)"
         @layout-change="scheduleMobileRelayout"
       />
     </div>
+    <ListeningAgreement ref="agreement" />
     <p v-if="hasInitialSnapshot && nodeIds.length === 0" class="empty-state">
       暂无节点数据
     </p>

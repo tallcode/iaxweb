@@ -12,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   layoutChange: []
+  toggleAudio: []
   register: [nodeId: string, element: HTMLElement | null]
 }>()
 
@@ -153,15 +154,6 @@ function cancelTouch(event: PointerEvent): void {
   collapse()
 }
 
-async function toggleAudio(): Promise<void> {
-  try {
-    await audioPlayer.toggle(props.nodeId)
-  }
-  catch {
-    // The player cleans up failed starts; an older failure must not stop a newer session.
-  }
-}
-
 function transmitLabel(value: TransmitSource): string {
   if (value === 'local')
     return '本地发射'
@@ -221,7 +213,7 @@ function transmitLabel(value: TransmitSource): string {
           type="button"
           :aria-label="isPlaying ? '停止播放' : '播放音频'"
           :aria-pressed="isPlaying"
-          @click="toggleAudio"
+          @click="emit('toggleAudio')"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
             <rect v-if="isPlaying" x="3.5" y="3.5" width="9" height="9" rx="1" />
