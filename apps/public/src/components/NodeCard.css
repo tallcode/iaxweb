@@ -141,8 +141,8 @@
 .node-mode {
   display: inline-grid;
   box-sizing: border-box;
-  inline-size: 0.9lh;
   block-size: 1lh;
+  aspect-ratio: 1;
   border: 1px solid;
   cursor: pointer;
   place-items: center;
@@ -389,8 +389,8 @@
     gap: 0.08rem;
   }
 
-  .node-mode {
-    inline-size: 0.8lh;
+  .node:not(.mobile-expanded) .node-mode {
+    block-size: 1em;
   }
 
   .node-meta,
