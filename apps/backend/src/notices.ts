@@ -55,7 +55,7 @@ export function watchNotices(file: string, publish: (notices: Notice[]) => void,
   }
 
   // Watch the path so replacing or recreating the config also refreshes open pages.
-  watchFile(file, { interval: 2000, persistent: false }, reload)
+  watchFile(file, { interval: 60_000, persistent: false }, reload)
   reload()
   return () => {
     unwatchFile(file, reload)
