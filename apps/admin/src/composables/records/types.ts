@@ -2,9 +2,8 @@ import type { AdminRecord, PersistedRecord, SpeakerRecognition } from '@iaxweb/c
 import type { DeepReadonly, Ref } from 'vue'
 
 export type ReadonlyRef<T> = Readonly<Ref<T>>
-export type CallsignRole = 'callee' | 'caller'
 export type RecordView = 'card' | 'table'
-export type EditorField = CallsignRole | 'recognition'
+export type EditorField = 'caller' | 'recognition'
 export interface ActiveEditor { id: string, field: EditorField, view: RecordView }
 export type FeedbackKind = 'summary' | 'error' | 'success'
 
@@ -69,9 +68,9 @@ export interface RecordEditingController {
   isSaving: (id: string) => boolean
   acquireEditor: (record: PersistedRecord, field: EditorField, view: RecordView) => boolean
   finishEditing: (record: PersistedRecord, field: EditorField, view: RecordView) => void
-  isEditingCallsign: (record: PersistedRecord, role: CallsignRole, view: RecordView) => boolean
+  isEditingCallsign: (record: PersistedRecord, view: RecordView) => boolean
   saveRecognition: (record: PersistedRecord, value: string | null) => Promise<boolean>
-  saveCallsign: (record: PersistedRecord, role: CallsignRole, value: string | null) => Promise<boolean>
+  saveCallsign: (record: PersistedRecord, value: string | null) => Promise<boolean>
   setReviewed: (record: PersistedRecord, reviewed: boolean) => Promise<void>
 }
 

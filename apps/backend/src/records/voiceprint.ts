@@ -1,5 +1,5 @@
 import type { Voiceprint } from './types.js'
-import { SPEAKER_DIMENSIONS } from '../ai/speaker-model.mjs'
+import { SPEAKER_DIMENSIONS } from '../ai/speaker/speaker-model.mjs'
 
 export function decodeVoiceprint(bytes: unknown): Float32Array {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength !== SPEAKER_DIMENSIONS * 4)

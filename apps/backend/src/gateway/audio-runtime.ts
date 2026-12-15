@@ -1,8 +1,7 @@
-import type { AdminAudioNode, UpdateAdminAudioInput } from '@iaxweb/contracts'
+import type { AdminAudioNode, SpotEvent, UpdateAdminAudioInput } from '@iaxweb/contracts'
 import type { AiService } from '../ai/service.js'
 import type { NodeDefinitions, StatusSnapshot } from '../allmon3/index.js'
 import type { AppConfig } from '../config.js'
-import type { SpotEvent } from '../spots/spot-store.js'
 import { NatsAudioService } from './nats-audio.js'
 import { PublicStreams } from './public-streams.js'
 
@@ -47,8 +46,8 @@ export class AudioRuntime {
     })
   }
 
-  get connected(): boolean {
-    return this.sources.size > 0 && [...this.sources.values()].every(source => source.connected)
+  get natsConnected(): boolean {
+    return this.sources.size > 0 && [...this.sources.values()].every(source => source.natsConnected)
   }
 
   list(): AdminAudioNode[] {
@@ -102,7 +101,7 @@ export class AudioRuntime {
   }
 
   private describe(node: NodeAudioSettings): AdminAudioNode {
-    return { ...node, connected: this.sources.get(node.id)?.connected === true }
+    return { ...node, connected: this.sources.get(node.id)?.natsConnected === true }
   }
 
   private reconcile(node: NodeAudioSettings): void {

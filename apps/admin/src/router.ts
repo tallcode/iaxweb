@@ -22,8 +22,8 @@ export const router = createRouter({
       props: route => ({ initialCallsign: typeof route.query.callsign === 'string' ? route.query.callsign : '' }),
     },
     { component: CallsignsPage, meta: { requiresAuth: true, title: '呼号管理' }, path: '/callsigns' },
-    { component: AudioPage, meta: { requiresAuth: true, requiresAdmin: true, title: '音频管理' }, path: '/audio' },
     { component: UsersPage, meta: { requiresAuth: true, requiresAdmin: true, title: '用户管理' }, path: '/users' },
+    { component: AudioPage, meta: { requiresAuth: true, requiresAdmin: true, title: '音频管理' }, path: '/audio' },
   ],
 })
 

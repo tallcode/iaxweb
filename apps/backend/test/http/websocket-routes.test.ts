@@ -1,3 +1,4 @@
+import type { SpotEvent } from '@iaxweb/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { RawData, WebSocket } from 'ws'
 import type { StatusSnapshot } from '../../src/allmon3/index.js'
@@ -145,6 +146,89 @@ test('status connections receive fresh spot history once, followed by node and l
     full,
     ...remaining,
   ])
+})
+
+test('resuming AI reads and serializes Spot history once per broadcast, while new connections read fresh history', async (context) => {
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyWebsocket)
+  const snapshot: StatusSnapshot = { 1234: { AI: true, ONLINE: true } }
+  const flags = { aiEnabled: false, audioEnabled: false }
+  const spot = { at: '2026-11-23T00:00:00.000Z', callsign: 'BG5AAA', id: 'spot-1', node: '1234' }
+  let historyReads = 0
+  let serializations = 0
+  let failRead = false
+  let spots: SpotEvent[] = []
+  const streams = new PublicStreams({
+    audioSources: new Map(),
+    getNodeAudioFlags: () => flags,
+    hasAiListener: () => flags.aiEnabled,
+    spotPublishingEnabled: true,
+    recentSpots: () => {
+      historyReads++
+      if (failRead)
+        throw new Error('History unavailable')
+      return spots.map(item => ({
+        ...item,
+        toJSON() {
+          serializations++
+          return item
+        },
+      }))
+    },
+  })
+  await app.register(registerWebSocketRoutes, { currentSnapshot: () => snapshot, streams })
+  await app.ready()
+  const first = await connectForVerification(app, '/status')
+  const second = await connectForVerification(app, '/status')
+  await verify(first)
+  await verify(second)
+  assert.equal(historyReads, 2)
+
+  spots = [spot]
+  flags.aiEnabled = true
+  streams.publishSnapshot(snapshot)
+  streams.publishSnapshot(snapshot)
+  streams.publishSnapshot({ 1234: { AI: true, ONLINE: false } })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(historyReads, 3)
+  assert.equal(serializations, 1)
+  for (const client of [first, second]) {
+    assert.deepEqual(client.messages.slice(2), [
+      { type: 'snapshot', nodes: { 1234: { AI: true, AI_SPOT: true, ONLINE: true } } },
+      { type: 'history', spots: [spot] },
+      { type: 'state', nodes: { 1234: { ONLINE: false } } },
+    ])
+  }
+
+  spots = []
+  const third = await connectForVerification(app, '/status')
+  assert.deepEqual(await verify(third), { type: 'history', spots: [] })
+  assert.equal(historyReads, 4)
+  flags.aiEnabled = false
+  streams.publishSnapshot(snapshot)
+  assert.equal(historyReads, 4)
+  const warnings = context.mock.method(console, 'warn', () => {})
+  failRead = true
+  flags.aiEnabled = true
+  streams.publishSnapshot(snapshot)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(historyReads, 5)
+  assert.equal(warnings.mock.callCount(), 1)
+  for (const client of [first, second, third])
+    assert.deepEqual(client.messages.at(-1), { type: 'snapshot', nodes: { 1234: { AI: true, AI_SPOT: true, ONLINE: true } } })
+
+  failRead = false
+  flags.aiEnabled = false
+  streams.publishSnapshot(snapshot)
+  flags.aiEnabled = true
+  streams.publishSnapshot(snapshot)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(historyReads, 6)
+  for (const client of [first, second, third]) {
+    assert.deepEqual(client.messages.at(-1), { type: 'history', spots: [] })
+    client.socket.terminate()
+  }
 })
 
 test('unverified WebSockets close without subscribing after an invalid reply or timeout', async (context) => {

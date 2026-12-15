@@ -1,13 +1,8 @@
+import type { SiteLayout } from '@iaxweb/contracts'
 import { readFileSync } from 'node:fs'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { SiteFooter, SiteHeader } from '../src/components/site-layout.js'
-
-export interface SiteLayout {
-  header: string
-  footer: string
-  styles: string
-}
 
 export async function buildSiteLayout(): Promise<SiteLayout> {
   const [header, footer] = await Promise.all([

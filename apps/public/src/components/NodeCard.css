@@ -398,11 +398,6 @@
     display: none;
   }
 
-  .node-audio .spectrum,
-  .node-audio.is-playing .spectrum {
-    display: none;
-  }
-
   .audio-toggle {
     position: relative;
     isolation: isolate;
@@ -507,10 +502,6 @@
 
   .node.mobile-expanded .node-audio {
     align-self: stretch;
-  }
-
-  .node.mobile-expanded .node-audio.is-playing .spectrum {
-    display: flex;
   }
 }
 

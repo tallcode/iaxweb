@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { logTimestamp } from './asr-context-files.js'
-import { compileCallsignExtractionShape, isCallsignExtractionSchema } from './callsign-extraction.js'
+import { isMissingFile } from '../file-errors.js'
+import { errorMessage, logTimestamp } from '../logging.js'
+import { compileCallsignExtractionShape, isCallsignExtractionSchema } from './callsign/callsign-extraction.js'
 import { compileSchema } from './schema-validator.js'
 
 export interface LoadedLlmConfig {
@@ -59,12 +60,4 @@ function readLlmFile(path: string, label: string): string | undefined {
       console.warn(`${logTimestamp()} [AI]: ${label} 文件读取失败 ${path}: ${errorMessage(error)}`)
     return undefined
   }
-}
-
-function isMissingFile(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

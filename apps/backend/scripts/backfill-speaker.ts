@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 import { config as loadEnv } from 'dotenv'
 import { runEmbeddingBackfill } from '../src/ai/embedding-backfill.js'
 import { loadAiConfig } from '../src/config.js'
+import { errorMessage } from '../src/logging.js'
 
 const { values } = parseArgs({
   options: {
@@ -76,7 +77,7 @@ else {
       process.exitCode = 130
   }
   catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
+    console.error(errorMessage(error))
     process.exitCode = controller.signal.aborted ? 130 : 1
   }
   finally {

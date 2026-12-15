@@ -2,7 +2,7 @@ import type { AudioQuality } from '@iaxweb/contracts'
 import type { StatementSync } from 'node:sqlite'
 import type { Voiceprint } from './types.js'
 import { DatabaseSync } from 'node:sqlite'
-import { SPEAKER_DIMENSIONS } from '../ai/speaker-model.mjs'
+import { SPEAKER_DIMENSIONS } from '../ai/speaker/speaker-model.mjs'
 import { isQualityReason, parseAudioQuality, storeAudioQuality, voiceprintQuality } from './audio-quality.js'
 import { encodeVoiceprint } from './voiceprint.js'
 

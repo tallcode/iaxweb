@@ -1,5 +1,5 @@
 import type { NodeConfig } from './types.js'
-import { isRecord } from './definitions.js'
+import { isRecord } from '@iaxweb/contracts/node'
 import { nodeConfigSchema, nodeIdsSchema, overridesSchema } from './validation.js'
 
 interface SuccessResponse<T> {

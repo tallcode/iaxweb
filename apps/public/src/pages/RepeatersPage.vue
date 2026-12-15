@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { parseRepeaterEvents, parseRepeaterList, REPEATER_PAGE_TITLE } from '../repeater-data'
+import { parseRepeaterEvents, parseRepeaterList, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 
-const emit = defineEmits<{ pageReady: [] }>()
 const directory = parseRepeaterList(document.getElementById('repeater-list-data')?.textContent ?? '')
 const events = parseRepeaterEvents(document.getElementById('repeater-events-data')?.textContent ?? '')
 
@@ -18,8 +16,6 @@ const rows = (directory?.itemListElement ?? []).map(({ name, additionalProperty 
     details: additionalProperty.filter(property => property.propertyID !== 'mode'),
   }
 })
-
-onMounted(() => emit('pageReady'))
 
 function formatEventDate(date: string): string {
   const [year, month, day] = date.split('-')

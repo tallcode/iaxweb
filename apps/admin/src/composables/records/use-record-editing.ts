@@ -1,5 +1,5 @@
 import type { PersistedRecord } from '@iaxweb/contracts'
-import type { ActiveEditor, CallsignRole, EditorField, RecordEditingController, RecordsFeedback, RecordView } from './types'
+import type { ActiveEditor, EditorField, RecordEditingController, RecordsFeedback, RecordView } from './types'
 import { hasCallerCallsign, REVIEW_CALLSIGN_CLEAR_MESSAGE, REVIEW_CALLSIGN_REQUIRED_MESSAGE } from '@iaxweb/contracts'
 import { computed, readonly, ref } from 'vue'
 import { ApiError, apiErrorMessage } from '../../api/client'
@@ -36,9 +36,9 @@ export function useRecordEditing(options: EditingOptions): RecordEditingControll
       activeEditor.value = null
   }
 
-  function isEditingCallsign(record: PersistedRecord, role: CallsignRole, view: RecordView): boolean {
+  function isEditingCallsign(record: PersistedRecord, view: RecordView): boolean {
     const current = activeEditor.value
-    return current?.id === record.id && current.field === role && current.view === view
+    return current?.id === record.id && current.field === 'caller' && current.view === view
   }
 
   async function save(record: PersistedRecord, operation: () => Promise<PersistedRecord>): Promise<boolean> {
@@ -73,12 +73,12 @@ export function useRecordEditing(options: EditingOptions): RecordEditingControll
   function saveRecognition(record: PersistedRecord, value: string | null): Promise<boolean> {
     return save(record, () => recordsApi.updateRecognition(record.id, value))
   }
-  function saveCallsign(record: PersistedRecord, role: CallsignRole, value: string | null): Promise<boolean> {
-    if (role === 'caller' && record.reviewed && !hasCallerCallsign({ ...record, manualCallsign: value })) {
+  function saveCallsign(record: PersistedRecord, value: string | null): Promise<boolean> {
+    if (record.reviewed && !hasCallerCallsign({ ...record, manualCallsign: value })) {
       options.feedback.showError(REVIEW_CALLSIGN_CLEAR_MESSAGE)
       return Promise.resolve(false)
     }
-    return save(record, () => role === 'callee' ? recordsApi.updateCalleeCallsign(record.id, value) : recordsApi.updateCallsign(record.id, value))
+    return save(record, () => recordsApi.updateCallsign(record.id, value))
   }
   async function setReviewed(record: PersistedRecord, reviewed: boolean): Promise<void> {
     if (reviewed && !hasCallerCallsign(record)) {

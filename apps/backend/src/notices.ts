@@ -1,6 +1,7 @@
 import type { Notice } from '@iaxweb/contracts'
 import { readFileSync, unwatchFile, watchFile } from 'node:fs'
 import { noticeSchema } from '@iaxweb/contracts'
+import { isMissingFile } from './file-errors.js'
 
 function loadNotices(file: string, warn: (message: string) => void): Notice[] {
   try {
@@ -18,7 +19,7 @@ function loadNotices(file: string, warn: (message: string) => void): Notice[] {
     return notices.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt))
   }
   catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+    if (!isMissingFile(error))
       warn(`Unable to load ${file}: ${String(error)}`)
     return []
   }

@@ -15,9 +15,9 @@ export class AdminAuth {
   private readonly sessions: SessionStore
   private readonly users: UserStore
 
-  constructor(usersFile: string, sessionsFile: string, now: () => Date = () => new Date()) {
+  constructor(systemUsersFile: string, sessionsFile: string, now: () => Date = () => new Date()) {
     // Load accounts first; no session is created until account configuration is valid.
-    this.users = new UserStore(usersFile, sessionsFile, username => this.sessions.revokeUserSessions(username))
+    this.users = new UserStore(systemUsersFile, sessionsFile, username => this.sessions.revokeUserSessions(username))
     this.sessions = new SessionStore(sessionsFile, now)
   }
 

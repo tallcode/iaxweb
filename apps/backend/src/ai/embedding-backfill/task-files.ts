@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, mkdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
-import { SPEAKER_VERSION } from '../speaker-model.mjs'
+import { SPEAKER_VERSION } from '../speaker/speaker-model.mjs'
 import { isPermissionError, writeBackfillJson } from './files.js'
 import { buildBackfillManifest, manifestSchema } from './manifest.js'
 

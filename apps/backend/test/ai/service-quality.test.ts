@@ -1,5 +1,5 @@
 import type { AudioQuality, SpotEvent } from '@iaxweb/contracts'
-import type { TranscriptTurn } from '../../src/ai/callsign-evidence.js'
+import type { TranscriptTurn } from '../../src/ai/transcript-history.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { AUDIO_QUALITY_GATE_VERSION } from '@iaxweb/contracts'
 import { AsrClient } from '../../src/ai/asr-client.js'
-import { AudioQualityService } from '../../src/ai/audio-quality.js'
 import { LlmParser } from '../../src/ai/llm-parser.js'
+import { AudioQualityService } from '../../src/ai/quality/audio-quality.js'
 import { SegmentRecognition } from '../../src/ai/segment-recognition.js'
-import { SegmentStore } from '../../src/ai/segment-store.js'
+import { TranscriptHistory } from '../../src/ai/transcript-history.js'
 import { loadAiConfig } from '../../src/config.js'
 import { RecordRepository } from '../../src/records/record-repository.js'
 
@@ -60,10 +60,10 @@ test('ASR and history survive rejected/unknown quality while only passed audio s
   // Exercise the complete closed-segment pipeline without a network service
   // or dependence on segmentation timing. Recognition/quality are mocked here;
   // waveform quality behavior has its own recording replay and unit coverage.
-  const store = new SegmentStore(config.contextWindowMs)
+  const transcripts = new TranscriptHistory(config.contextWindowMs)
   const segment = { capturedAt: '2026-11-22T01:00:00.000Z', durationMs: 2000, voicedMs: 1500, payloads: [new Uint8Array(16_000).fill(255)], sourceRepeaterId: '1901' }
   for (let index = 0; index < 3; index++) {
-    await recognition.process('1900', store, segment)
+    await recognition.process('1900', transcripts, segment)
     assert.equal(llm.mock.callCount(), index < 2 ? 0 : 1)
     assert.equal(featureCalls, index < 2 ? 0 : 1)
   }

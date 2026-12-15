@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js'
 import { randomUUID } from 'node:crypto'
 import { audioStateSchema } from '@iaxweb/contracts'
 import { connect, RequestError, TimeoutError } from '@nats-io/transport-node'
+import { errorMessage } from '../logging.js'
 
 export function createConnectionOptions(config: AppConfig['nats']): ConnectionOptions {
   return {
@@ -63,7 +64,7 @@ export class NatsAudioService {
     return this.state
   }
 
-  get connected(): boolean {
+  get natsConnected(): boolean {
     return this.transportConnected
   }
 
@@ -273,8 +274,4 @@ export class NatsAudioService {
 
 export function isAudioStateEvent(value: unknown): value is AudioStateEvent {
   return audioStateSchema.safeParse(value).success
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

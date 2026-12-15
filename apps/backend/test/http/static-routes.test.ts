@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import fastifyCompress from '@fastify/compress'
+import { parseRepeaterList } from '@iaxweb/contracts'
+import { parseNodeDefinitions } from '@iaxweb/contracts/node'
 import Fastify from 'fastify'
 import { buildSiteLayout } from '../../../public/build/site-layout.js'
-import { parseRepeaterList } from '../../../public/src/repeater-data.js'
-import { parseNodeDefinitions } from '../../src/allmon3/definitions.js'
 import { registerStaticRoutes } from '../../src/http/static-routes.js'
 
 test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (context) => {

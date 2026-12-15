@@ -6,7 +6,11 @@ import { adminSession } from '../src/admin-session'
 import CallsignText from '../src/components/records/CallsignText.vue'
 import RecordsPage from '../src/pages/RecordsPage.vue'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }), RouterLink: 'a' }))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ meta: { title: '记录管理' } }),
+  useRouter: () => ({ replace: vi.fn(), options: { routes: [] } }),
+  RouterLink: 'a',
+}))
 
 afterEach(() => {
   adminSession.value = null

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../src/ai/speaker-model.mjs'
+import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../src/ai/speaker/speaker-model.mjs'
 import { RecordRepository } from '../../src/records/record-repository.js'
 
 test('opening existing history preserves saved quality assessments and cached embeddings', (t) => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { parseNodeDefinitions } from '../../src/allmon3/definitions.js'
+import { parseNodeDefinitions } from '@iaxweb/contracts/node'
 
 test('parses the AI flag', () => {
   const definitions = parseNodeDefinitions({

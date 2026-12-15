@@ -4,13 +4,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ListeningAgreement from '../components/ListeningAgreement.vue'
 import NodeCard from '../components/NodeCard.vue'
 import { useMobileLayout } from '../composables/use-mobile-layout'
+import { statusConnectionMessages } from '../services/status-presentation'
 import { buildTopologyEdges, createTopologySignature } from '../services/topology-graph'
 import { TopologyLayout } from '../services/topology-layout'
 import { useStatusStore } from '../stores/status-store'
 
-const emit = defineEmits<{ pageReady: [] }>()
-const statusStore = useStatusStore()
-const { hasInitialSnapshot, statusSnapshot } = storeToRefs(statusStore)
+const { connectionState, statusSnapshot } = storeToRefs(useStatusStore())
 const agreement = ref<InstanceType<typeof ListeningAgreement>>()
 const topologyElement = ref<HTMLElement | null>(null)
 const edgeCanvas = ref<HTMLCanvasElement | null>(null)
@@ -21,9 +20,9 @@ let resizeObserver: ResizeObserver | undefined
 let topologyHeight = 0
 let topologyWidth = 0
 let mobileRelayoutTimer: ReturnType<typeof setTimeout> | undefined
-let hasReportedInitialLayout = false
 
 const nodeIds = computed(() => Object.keys(statusSnapshot.value))
+const statusMessage = computed(() => statusConnectionMessages[connectionState.value] || (nodeIds.value.length ? '' : '暂无节点数据'))
 
 onMounted(() => {
   if (topologyElement.value && edgeCanvas.value) {
@@ -91,11 +90,6 @@ async function updateTopologyGraph(): Promise<void> {
   ids.forEach((nodeId, index) => topologyLayout?.ensureNode(nodeId, index, ids.length))
   const edges = buildTopologyEdges(statusSnapshot.value)
   topologyLayout.updateGraph(edges, createTopologySignature(ids, edges, isMobile.value))
-  if (hasInitialSnapshot.value && !hasReportedInitialLayout) {
-    await nextTick()
-    hasReportedInitialLayout = true
-    emit('pageReady')
-  }
 }
 
 function scheduleMobileRelayout(): void {
@@ -125,8 +119,8 @@ function scheduleMobileRelayout(): void {
       />
     </div>
     <ListeningAgreement ref="agreement" />
-    <p v-if="hasInitialSnapshot && nodeIds.length === 0" class="empty-state">
-      暂无节点数据
+    <p v-if="statusMessage" class="topology-status" :class="{ 'has-nodes': nodeIds.length }" role="status">
+      {{ statusMessage }}
     </p>
   </main>
 </template>

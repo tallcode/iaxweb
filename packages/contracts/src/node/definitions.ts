@@ -1,0 +1,71 @@
+import type { NodeType, PublicNodeStatus } from '../index.js'
+import { nodeLocationSchema } from '../schemas.js'
+
+export interface NodeDefinition {
+  AI?: boolean
+  AUDIO?: boolean
+  FREQ?: string
+  GB?: string
+  LINK?: string[]
+  LOCATION?: PublicNodeStatus['LOCATION']
+  MODE?: string[]
+  NAME?: string
+  TYPE: NodeType
+}
+
+export type NodeDefinitions = Record<string, NodeDefinition>
+
+export function parseNodeDefinitions(value: unknown): NodeDefinitions {
+  if (!isRecord(value))
+    throw new Error('config/nodes.json must contain a JSON object')
+
+  const definitions: NodeDefinitions = {}
+  for (const [node, rawDefinition] of Object.entries(value)) {
+    if (!/^\d+$/.test(node) || !isRecord(rawDefinition))
+      throw new Error(`config/nodes.json contains an invalid node: ${node}`)
+    const type = rawDefinition.TYPE
+    if (type !== 'HUB' && type !== 'REPEATER')
+      throw new Error(`config/nodes.json node ${node} must use TYPE HUB or REPEATER`)
+    const link = rawDefinition.LINK
+    if (link !== undefined && (!Array.isArray(link) || !link.every(target => typeof target === 'string' && /^\d+$/.test(target))))
+      throw new Error(`config/nodes.json node ${node} has an invalid LINK list`)
+    const freq = rawDefinition.FREQ
+    if (freq !== undefined && typeof freq !== 'string')
+      throw new Error(`config/nodes.json node ${node} has an invalid FREQ`)
+    const modes = rawDefinition.MODE
+    if (modes !== undefined && (!Array.isArray(modes) || !modes.every(mode => typeof mode === 'string' && mode.trim().length > 0)))
+      throw new Error(`config/nodes.json node ${node} must use a MODE array of non-empty strings`)
+    const gb = rawDefinition.GB
+    if (gb !== undefined && (typeof gb !== 'string' || !/^156\d{6}$/.test(gb)))
+      throw new Error(`config/nodes.json node ${node} has an invalid GB`)
+    const location = nodeLocationSchema.optional().safeParse(rawDefinition.LOCATION)
+    if (!location.success)
+      throw new Error(`config/nodes.json node ${node} must use a valid LOCATION with numeric lat and lon`)
+    const name = rawDefinition.NAME
+    if (name !== undefined && typeof name !== 'string')
+      throw new Error(`config/nodes.json node ${node} has an invalid NAME`)
+    const audio = rawDefinition.AUDIO
+    if (audio !== undefined && typeof audio !== 'boolean')
+      throw new Error(`config/nodes.json node ${node} has an invalid AUDIO`)
+    const ai = rawDefinition.AI
+    if (ai !== undefined && typeof ai !== 'boolean')
+      throw new Error(`config/nodes.json node ${node} has an invalid AI`)
+
+    definitions[node] = {
+      TYPE: type,
+      ...(ai !== undefined ? { AI: ai } : {}),
+      ...(audio !== undefined ? { AUDIO: audio } : {}),
+      ...(link ? { LINK: [...link] } : {}),
+      ...(freq ? { FREQ: freq } : {}),
+      ...(gb ? { GB: gb } : {}),
+      ...(location.data ? { LOCATION: location.data } : {}),
+      ...(modes ? { MODE: modes.map(mode => mode.trim()) } : {}),
+      ...(name ? { NAME: name } : {}),
+    }
+  }
+  return definitions
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

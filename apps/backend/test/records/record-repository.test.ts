@@ -1,15 +1,16 @@
 import type { SpotEvent } from '@iaxweb/contracts'
-import type { SegmentRecord } from '../../src/ai/segment-store.js'
+import type { RecognitionRecord } from '../../src/records/types.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../src/ai/speaker-model.mjs'
+import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../src/ai/speaker/speaker-model.mjs'
 import { RecordRepository } from '../../src/records/record-repository.js'
 import { RecordReviewService } from '../../src/records/review-service.js'
 import { SqliteRecordStore } from '../../src/records/sqlite/record-store.js'
+import { EDITED_RECORD_CONDITION } from '../../src/records/sqlite/schema.js'
 
 test('only reviewed records receive durable voiceprint jobs; cancellation keeps vectors', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'iaxweb-reviewed-embedding-'))
@@ -238,12 +239,11 @@ test('resource policy upgrade retries only eligible legacy limit rejections once
   reopened.close()
 })
 
-function record(overrides: Partial<SegmentRecord> = {}): SegmentRecord {
+function record(overrides: Partial<RecognitionRecord> = {}): RecognitionRecord {
   return {
     corrected: 'Bravo Golf Five X-ray X-ray X-ray',
     durationMs: 6_000,
     id: 'segment-1',
-    payloads: [],
     recognition: '这里是 BG5XXX',
     timestamp: '2026-08-11T12:00:00.000Z',
     voicedMs: 5_500,
@@ -369,6 +369,7 @@ test('keeps old SQLite evidence and only exposes current record fields', (t) => 
   assert.equal(reopened.find('old')?.effectiveCallsign, 'BG5BBB')
   reopened.close()
   const inspect = new DatabaseSync(databaseFile, { readOnly: true })
+  assert.equal(inspect.prepare('SELECT effective_risk_level FROM ai_segments_effective').get()?.effective_risk_level, 1)
   assert.deepEqual({ ...inspect.prepare('SELECT revise, risk_level, risk_reason, manual_risk_level FROM ai_segments').get() }, {
     revise: '历史整理',
     risk_level: 2,
@@ -409,7 +410,7 @@ test('persists data across repository instances and indexes ordered history quer
   for (const condition of [
     '',
     'WHERE effective_callsign = ? COLLATE NOCASE',
-    'WHERE manual_recognition IS NOT NULL OR manual_callsign IS NOT NULL OR callee_callsign IS NOT NULL',
+    `WHERE ${EDITED_RECORD_CONDITION}`,
     'WHERE reviewed = 1',
   ]) {
     const plan = database.prepare(`
@@ -418,6 +419,8 @@ test('persists data across repository instances and indexes ordered history quer
     `).all(...(condition.includes('?') ? ['BG5XXX'] : []))
     const details = plan.map(row => String(row.detail)).join('\n')
     assert.match(details, /USING INDEX/)
+    if (condition.includes(EDITED_RECORD_CONDITION))
+      assert.match(details, /ai_segments_edited_order/)
     assert.doesNotMatch(details, /TEMP B-TREE/)
   }
   database.close()
@@ -434,6 +437,34 @@ test('rejects empty manual patches', () => {
   )
   assert.equal(repository.updateManualReview('missing', { note: '不存在' }), false)
   repository.close()
+})
+
+test('record filters, Spot history and statistics agree on legacy callsign overrides', (context) => {
+  const repository = new RecordRepository(':memory:')
+  context.after(() => repository.close())
+  const segments = [
+    record({ callsign: ' bg5aaa\t', id: 'blank', timestamp: '2026-08-09T12:00:00.000Z' }),
+    record({ callsign: 'BG5BBB', id: 'manual', timestamp: '2026-08-10T12:00:00.000Z' }),
+    record({ callsign: 'BG5CCC', id: 'hidden' }),
+    record({ callsign: ' n0call ', id: 'legacy-placeholder' }),
+  ]
+  for (const segment of segments) {
+    repository.insert('1900', segment)
+    repository.updateAutomaticCallsign(segment)
+  }
+  repository.updateManualReview('blank', { callsign: '\t \u3000' })
+  repository.updateManualReview('manual', { callsign: '  Bg5AaA  ' })
+  repository.updateManualReview('hidden', { callsign: ' n0call ' })
+
+  assert.equal(repository.find('blank')?.manualCallsign, null)
+  assert.equal(repository.find('blank')?.callsign, 'BG5AAA')
+  assert.equal(repository.find('hidden')?.effectiveCallsign, 'N0CALL')
+  assert.equal(repository.find('legacy-placeholder')?.callsign, null)
+  assert.equal(repository.list(1, 50, 'aaa').total, 2)
+  assert.deepEqual(repository.list(1, 50, 'aaa', true).items.map(row => row.id), ['manual'])
+  assert.deepEqual(repository.recentSpots().map(row => [row.id, row.callsign]), [['manual', 'BG5AAA']])
+  const page = repository.listRecentCallsigns('2026-08-12T12:00:00.000Z', 1, 'lastSeenAt')
+  assert.deepEqual(page.items.map(item => [item.callsign, item.recognitionCount]), [['BG5AAA', 2]])
 })
 
 test('returns the newest effective spot per callsign and excludes N0CALL', () => {
@@ -474,7 +505,7 @@ test('published corrections and removals carry the recorded repeater source', (c
   const segment = record({ sourceRepeaterId: '1901' })
   repository.insert('1900', segment)
   const published: SpotEvent[] = []
-  const review = new RecordReviewService(repository, { remove() {} }, {
+  const review = new RecordReviewService(repository, { stageRemoval: () => undefined }, {
     publishReview: spot => published.push(spot),
   })
 

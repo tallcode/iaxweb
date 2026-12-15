@@ -1,10 +1,11 @@
-// 手动验证 LLM 解析：npm run llm-parse-test -- "语音识别文本"
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { config as loadEnv } from 'dotenv'
 import { LlmParser } from '../src/ai/llm-parser.js'
 import { loadAiConfig } from '../src/config.js'
+// 手动验证 LLM 解析：npm run llm-parse-test -- "语音识别文本"
+import { errorMessage } from '../src/logging.js'
 
 loadEnv({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../..', '.env'), quiet: true })
 
@@ -47,6 +48,6 @@ try {
   }, null, 2))
 }
 catch (error) {
-  console.error(`LLM 解析失败: ${error instanceof Error ? error.message : String(error)}`)
+  console.error(`LLM 解析失败: ${errorMessage(error)}`)
   process.exit(1)
 }

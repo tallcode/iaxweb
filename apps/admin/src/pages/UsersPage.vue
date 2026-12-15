@@ -2,7 +2,6 @@
 import type { AdminRole, AdminSession } from '@iaxweb/contracts'
 import type { UserDraft } from '../composables/use-users-page'
 import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import AdminPageHeader from '../components/AdminPageHeader.vue'
 import DeleteUserDialog from '../components/users/DeleteUserDialog.vue'
 import UserEditorDialog from '../components/users/UserEditorDialog.vue'
@@ -50,19 +49,7 @@ function confirmDelete(username: string): void {
 
 <template>
   <div class="min-h-dvh bg-slate-950 text-slate-100">
-    <AdminPageHeader title="用户管理" :username="currentUser?.username ?? ''" :logging-out="loggingOut" :disabled="saving" @logout="logout">
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-4">
-        <RouterLink to="/records" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          记录管理
-        </RouterLink>
-        <RouterLink to="/callsigns" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          呼号管理
-        </RouterLink>
-        <RouterLink to="/audio" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          音频管理
-        </RouterLink>
-      </div>
-    </AdminPageHeader>
+    <AdminPageHeader :logging-out="loggingOut" :disabled="saving" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto w-full max-w-screen-2xl px-4 pt-32 pb-6 sm:px-6 lg:px-8">
       <div class="fixed inset-x-0 top-16 z-20 h-16 bg-slate-950" aria-label="筛选工具栏">
         <div class="mx-auto flex h-full max-w-screen-2xl flex-nowrap items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">

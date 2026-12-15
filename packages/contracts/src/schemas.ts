@@ -51,13 +51,16 @@ export const manualRecognitionSchema = z.object({
   recognition: z.string().max(MAX_RECOGNITION_LENGTH).transform(text => text.trim() || null).nullable(),
 })
 export const reviewSchema = z.object({ reviewed: z.boolean() })
+// Restrict new names only. Existing accounts still need to sign in and be managed.
+export const MANAGED_USERNAME_HINT = '用户名长度应为 1–18 个字符，不能是「.」或「..」'
+export const managedUsernameSchema = z.string().trim().min(1).max(18).refine(name => name !== '.' && name !== '..')
 export const createUserSchema = z.object({
-  username: z.string().trim().min(1).max(18),
+  username: managedUsernameSchema,
   password: z.string().min(1).max(32),
   role: adminRoleSchema.default('viewer'),
 })
 export const updateUserSchema = z.object({
-  username: z.string().trim().min(1).max(18).optional(),
+  username: managedUsernameSchema.optional(),
   password: z.string().min(1).max(32).optional(),
   role: adminRoleSchema.optional(),
 }).refine(value => Object.keys(value).length > 0)

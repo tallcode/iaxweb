@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { PublicNodeStatus, TransmitSource } from '@iaxweb/contracts'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { audioPlayerKey } from '../services/audio-player'
-import { SpectrumMeter } from './spectrum-meter'
+import { startSpectrum } from './spectrum-meter'
 
 const props = defineProps<{
   isMobile: boolean
@@ -17,7 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const cardElement = ref<HTMLElement | null>(null)
-const audioControlsElement = ref<HTMLElement | null>(null)
+const spectrumElement = ref<HTMLElement | null>(null)
 const audioPlayer = inject(audioPlayerKey)!
 const isPlaying = computed(() => audioPlayer.playingNodeId === props.nodeId)
 let collapseTimer: ReturnType<typeof setTimeout> | undefined
@@ -77,23 +77,18 @@ onBeforeUnmount(() => {
   emit('register', props.nodeId, null)
 })
 
-watch(audioControlsElement, (element, _, onCleanup) => {
-  if (!element)
+watchEffect((onCleanup) => {
+  const element = spectrumElement.value
+  if (!element || !isPlaying.value)
     return
-  const meter = new SpectrumMeter(element)
-  const stopWatching = watchEffect((onCleanup) => {
-    if (props.isMobile || audioPlayer.playingNodeId !== props.nodeId)
-      return
-    const connection = audioPlayer.attachAnalyser()
-    if (!connection)
-      return
-    meter.attach(connection.analyser)
-    onCleanup(() => {
-      meter.detach()
-      connection.detach()
-    })
+  const connection = audioPlayer.attachAnalyser()
+  if (!connection)
+    return
+  const stopSpectrum = startSpectrum(element, connection.analyser)
+  onCleanup(() => {
+    stopSpectrum()
+    connection.detach()
   })
-  onCleanup(stopWatching)
 }, { flush: 'post' })
 
 function expandForTouch(event: PointerEvent): void {
@@ -206,8 +201,8 @@ function transmitLabel(value: TransmitSource): string {
           </time>
         </div>
       </div>
-      <div v-if="hasAudio" ref="audioControlsElement" class="node-audio" :class="{ 'is-playing': isPlaying }">
-        <div class="spectrum" aria-hidden="true" />
+      <div v-if="hasAudio" class="node-audio" :class="{ 'is-playing': isPlaying }">
+        <div v-if="!isMobile" ref="spectrumElement" class="spectrum" aria-hidden="true" />
         <button
           class="audio-toggle"
           type="button"

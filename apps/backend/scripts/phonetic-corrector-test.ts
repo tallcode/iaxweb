@@ -1,6 +1,6 @@
 // 手动验证音素纠错：npm run phonetic-corrector-test -- "语音识别文本"
 import process from 'node:process'
-import { correctExplanationText } from '../src/ai/phonetic-corrector.js'
+import { normalizePhoneticText } from '../src/ai/callsign/phonetic-corrector.js'
 
 const input = process.argv.slice(2).join(' ').trim()
 if (!input) {
@@ -8,5 +8,5 @@ if (!input) {
   process.exit(1)
 }
 
-const result = correctExplanationText(input)
+const result = normalizePhoneticText(input)
 console.log(JSON.stringify({ corrected: result.text }, null, 2))

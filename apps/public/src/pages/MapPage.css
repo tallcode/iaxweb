@@ -116,24 +116,6 @@
   background: var(--status-local);
 }
 
-.map-center-debug {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
-  pointer-events: none;
-}
-
-.map-center-debug-point {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border: 1px solid #fff;
-  border-radius: 50%;
-  background: #ff3030;
-  box-shadow: 0 0 5px rgb(255 48 48 / 90%);
-  transform: translate(-50%, -50%);
-}
-
 .maidenhead-grid {
   stroke: var(--maidenhead-grid-color);
   stroke-width: 0.8;

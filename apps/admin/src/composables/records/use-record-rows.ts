@@ -1,5 +1,5 @@
 import type { PersistedRecord } from '@iaxweb/contracts'
-import type { CallsignRole, RecordView } from './types'
+import type { RecordView } from './types'
 import { hasCallerCallsign } from '@iaxweb/contracts'
 import { useRecordInteractions, useRecordsQueryContext } from './use-records-context'
 
@@ -28,16 +28,15 @@ export function useRecordRows(view: RecordView) {
     }
   }
 
-  function callsignProps(record: PersistedRecord, role: CallsignRole) {
+  function callsignProps(record: PersistedRecord) {
     return {
       record,
-      role,
-      editing: actions.isEditingCallsign(record, role, view),
+      editing: actions.isEditingCallsign(record, view),
       disabled: actionsDisabled() || !actions.canEditRecord(record),
       saving: actions.isSaving(record.id),
-      save: (value: string | null) => actions.saveCallsign(record, role, value),
-      onBegin: () => actions.acquireEditor(record, role, view),
-      onClose: () => actions.finishEditing(record, role, view),
+      save: (value: string | null) => actions.saveCallsign(record, value),
+      onBegin: () => actions.acquireEditor(record, 'caller', view),
+      onClose: () => actions.finishEditing(record, 'caller', view),
     }
   }
 

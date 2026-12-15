@@ -1,23 +1,12 @@
 import type { NodeType, PublicNodeStatus, TransmitSource } from '@iaxweb/contracts'
+import type { NodeDefinitions } from '@iaxweb/contracts/node'
 
 export type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string]: JsonValue }
 export type { NodeType, PublicConnectionStatus, PublicNodeStatus, PublicStatusSnapshot, TransmitSource } from '@iaxweb/contracts'
 
 export type PublicNodeStatusFields = Required<PublicNodeStatus>
 
-export interface NodeDefinition {
-  AI?: boolean
-  AUDIO?: boolean
-  FREQ?: string
-  GB?: string
-  LINK?: string[]
-  LOCATION?: PublicNodeStatus['LOCATION']
-  MODE?: string[]
-  NAME?: string
-  TYPE: NodeType
-}
-
-export type NodeDefinitions = Record<string, NodeDefinition>
+export type { NodeDefinition, NodeDefinitions } from '@iaxweb/contracts/node'
 
 export interface NodeStatusFields {
   AUDIO: boolean

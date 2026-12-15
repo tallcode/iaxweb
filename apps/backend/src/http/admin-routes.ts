@@ -2,11 +2,11 @@ import type { AdminRole } from '@iaxweb/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { AdminAuth } from '../admin/auth.js'
 import type { LoginRateLimiter } from '../admin/login-rate-limiter.js'
-import type { SpeakerReferenceService } from '../ai/speaker-references.js'
+import type { SpeakerReferenceService } from '../ai/speaker/speaker-references.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
 import type { AudioRuntime } from '../gateway/audio-runtime.js'
-import type { RecordListRepository } from '../records/ports.js'
-import type { SpotStore } from '../spots/spot-store.js'
+import type { CallsignQueries, RecordListRepository } from '../records/ports.js'
+import type { SpotRelay } from '../spots/spot-relay.js'
 import { adminCallsignSortSchema, loginSchema } from '@iaxweb/contracts'
 import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
@@ -20,10 +20,10 @@ interface AdminRoutesOptions {
   loginRateLimiter: LoginRateLimiter
   nodeDefinitions?: NodeDefinitions
   recordingsDirectory: string
-  recordRepository: RecordListRepository | undefined
+  recordRepository: (RecordListRepository & CallsignQueries) | undefined
   speakerReferences?: Pick<SpeakerReferenceService, 'recognizeRecord'> | undefined
   sessionMaxAgeSeconds: number
-  spotStore?: Pick<SpotStore, 'publishReview'>
+  spotRelay?: Pick<SpotRelay, 'publishReview'>
 }
 
 interface LoginBody {
@@ -94,7 +94,7 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
     ...(options.nodeDefinitions ? { nodeDefinitions: options.nodeDefinitions } : {}),
     ...(options.speakerReferences ? { speakerReferences: options.speakerReferences } : {}),
     recordingsDirectory: options.recordingsDirectory,
-    ...(options.spotStore ? { spotStore: options.spotStore } : {}),
+    ...(options.spotRelay ? { spotRelay: options.spotRelay } : {}),
     requireAuthentication,
     requireEditor,
     requireAdministrator,

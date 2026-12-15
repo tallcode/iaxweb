@@ -1,3 +1,4 @@
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,16 +11,16 @@ import { LoginRateLimiter } from '../../src/admin/login-rate-limiter.js'
 import { registerAdminRoutes } from '../../src/http/admin-routes.js'
 import { RecordRepository } from '../../src/records/record-repository.js'
 
-test('all administrators can manage users without exposing or editing system accounts', async (t) => {
+async function setupUserRoutes(t: TestContext, existingNames: string[] = []) {
   const directory = mkdtempSync(join(tmpdir(), 'iaxweb-user-routes-'))
   t.after(() => rmSync(directory, { force: true, recursive: true }))
   const file = join(directory, 'admin.json')
   const passwordHash = hashPassword('secret')
   const config = JSON.stringify({ users: [{ username: 'system', passwordHash }] })
   writeFileSync(file, config)
+  if (existingNames.length)
+    writeFileSync(join(directory, 'users.json'), JSON.stringify({ users: existingNames.map(username => ({ username, passwordHash, role: 'viewer' })) }))
   const auth = new AdminAuth(file, join(directory, 'sessions.json'))
-  for (const role of ['admin', 'editor', 'viewer'] as const)
-    await auth.createUser(role, 'secret', role)
   const app = Fastify()
   const repository = new RecordRepository(':memory:')
   t.after(() => repository.close())
@@ -32,8 +33,15 @@ test('all administrators can manage users without exposing or editing system acc
     recordingsDirectory: directory,
     recordRepository: repository,
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
-    spotStore: { publishReview() {} },
+    spotRelay: { publishReview() {} },
   })
+  return { app, auth, config, file }
+}
+
+test('all administrators can manage users without exposing or editing system accounts', async (t) => {
+  const { app, auth, config, file } = await setupUserRoutes(t)
+  for (const role of ['admin', 'editor', 'viewer'] as const)
+    await auth.createUser(role, 'secret', role)
   assert.equal((await app.inject({ url: '/api/admin/users' })).statusCode, 401)
   for (const username of ['system', 'admin', 'editor', 'viewer']) {
     const token = await auth.login(username, 'secret')
@@ -76,4 +84,34 @@ test('all administrators can manage users without exposing or editing system acc
   assert.equal((await app.inject({ headers, method: 'DELETE', url: '/api/admin/users/new-system' })).statusCode, 204)
   assert.equal(auth.findUser('new-system'), undefined)
   assert.equal(readFileSync(file, 'utf8'), config)
+})
+
+test('rejects new dot segment usernames while existing accounts can still be managed', async (t) => {
+  const { app, auth } = await setupUserRoutes(t, ['.', '..', '@.', '@..', 'a.b'])
+  const headers = { cookie: `admin_token=${await auth.login('system', 'secret')}` }
+  for (const username of ['.', '..']) {
+    const url = `/api/admin/users/by-name/@${username}`
+    const viewer = { cookie: `admin_token=${await auth.login(username, 'secret')}` }
+    assert.equal((await app.inject({ method: 'DELETE', url })).statusCode, 401)
+    assert.equal((await app.inject({ headers: viewer, method: 'DELETE', url })).statusCode, 403)
+    assert.deepEqual((await app.inject({ headers, url })).json(), { username, role: 'viewer' })
+
+    const invalid = { username: ` ${username} ` }
+    assert.equal((await app.inject({ headers, method: 'POST', payload: { ...invalid, password: 'secret' }, url: '/api/admin/users' })).statusCode, 400)
+    assert.equal((await app.inject({ headers, method: 'PATCH', payload: invalid, url: '/api/admin/users/a.b' })).statusCode, 400)
+    await assert.rejects(auth.createUser(username, 'secret', 'viewer'), { statusCode: 400 })
+    await assert.rejects(auth.updateUser('a.b', { username }), { statusCode: 400 })
+
+    const edited = await app.inject({ headers, method: 'PATCH', payload: { role: 'editor' }, url })
+    assert.deepEqual(edited.json(), { username, role: 'editor' })
+    assert.deepEqual(auth.findUser(`@${username}`), { username: `@${username}`, role: 'viewer' })
+  }
+  const renamed = await app.inject({ headers, method: 'PATCH', payload: { username: 'new.name' }, url: '/api/admin/users/by-name/@.' })
+  assert.deepEqual(renamed.json(), { username: 'new.name', role: 'editor' })
+  assert.equal(auth.findUser('.'), undefined)
+  const url = '/api/admin/users/by-name/@..'
+  assert.equal((await app.inject({ headers, method: 'DELETE', url })).statusCode, 204)
+  assert.equal(auth.findUser('..'), undefined)
+  assert.equal((await app.inject({ headers, method: 'DELETE', url })).statusCode, 404)
+  assert.ok(auth.findUser('@..'))
 })

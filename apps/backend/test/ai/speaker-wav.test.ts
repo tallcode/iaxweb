@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { readSpeakerWav } from '../../src/ai/speaker-wav.js'
+import { readSpeakerWav } from '../../src/ai/speaker/speaker-wav.js'
 import { encodeWav } from '../../src/ai/wav.js'
 
 test('historical WAV decoding preserves the original PCM normalization', async (t) => {

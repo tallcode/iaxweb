@@ -1,5 +1,5 @@
 import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
-import type { CallsignExtraction } from '../../src/ai/callsign-extraction.js'
+import type { CallsignExtraction } from '../../src/ai/callsign/callsign-extraction.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,10 +8,10 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AUDIO_QUALITY_GATE_VERSION } from '@iaxweb/contracts'
 import { AsrClient } from '../../src/ai/asr-client.js'
-import { AudioQualityService } from '../../src/ai/audio-quality.js'
 import { LlmParser } from '../../src/ai/llm-parser.js'
+import { AudioQualityService } from '../../src/ai/quality/audio-quality.js'
 import { SegmentRecognition } from '../../src/ai/segment-recognition.js'
-import { SegmentStore } from '../../src/ai/segment-store.js'
+import { TranscriptHistory } from '../../src/ai/transcript-history.js'
 import { loadAiConfig } from '../../src/config.js'
 import { RecordRepository } from '../../src/records/record-repository.js'
 import { SignalingService } from '../../src/signaling/service.js'
@@ -105,7 +105,7 @@ for (const source of ['feature', 'tail', 'empty', 'text'] as const) {
       repository.close()
       rmSync(directory, { recursive: true, force: true })
     })
-    const work = recognition.process('1900', new SegmentStore(config.contextWindowMs), {
+    const work = recognition.process('1900', new TranscriptHistory(config.contextWindowMs), {
       capturedAt: '2026-11-27T00:00:00.000Z',
       durationMs: 2000,
       voicedMs: 1500,

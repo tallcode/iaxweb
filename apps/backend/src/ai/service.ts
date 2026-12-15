@@ -1,12 +1,11 @@
 import type { AudioStateEvent } from '../gateway/nats-audio.js'
 import type { SegmentRecognitionOptions } from './segment-recognition.js'
-import type { SegmentRecord } from './segment-store.js'
 import type { ClosedSegment, DiscardReason } from './segmenter.js'
-import { logTimestamp } from './asr-context-files.js'
+import { errorMessage, logTimestamp } from '../logging.js'
 import { SerialQueue } from './queue.js'
 import { SegmentRecognition } from './segment-recognition.js'
-import { SegmentStore } from './segment-store.js'
 import { NodeSegmenter } from './segmenter.js'
+import { TranscriptHistory } from './transcript-history.js'
 
 const MAX_QUEUE_DEPTH = 10
 
@@ -14,7 +13,7 @@ interface NodeAiRuntime {
   recognitionAbort: AbortController | undefined
   queue: SerialQueue
   segmenter: NodeSegmenter
-  store: SegmentStore
+  transcripts: TranscriptHistory
 }
 
 export interface AiServiceOptions extends SegmentRecognitionOptions {
@@ -43,17 +42,13 @@ export class AiService {
           hotMinMs: config.hotMinSegmentMs,
           maxMs: config.maxSegmentMs,
           getSourceRepeaterId: () => getSourceRepeaterId?.(nodeId) ?? null,
-          onDiscard: (reason, durationMs, minMs) => this.logDiscard(nodeId, reason, durationMs, minMs),
+          onDiscard: (reason, durationMs) => this.logDiscard(nodeId, reason, durationMs),
           onSegment: segment => this.enqueue(nodeId, segment),
         }),
-        store: new SegmentStore(config.contextWindowMs),
+        transcripts: new TranscriptHistory(config.contextWindowMs),
       })
     }
     console.log(`${logTimestamp()} [AI]: 值机员已启用，节点: ${nodeIds.join(', ')}`)
-  }
-
-  hasNode(nodeId: string): boolean {
-    return this.nodes.has(nodeId)
   }
 
   setEnabled(nodeId: string, enabled: boolean): void {
@@ -70,12 +65,6 @@ export class AiService {
       runtime.segmenter.reset('reset')
       recognitionAbort.abort()
     }
-  }
-
-  // Recent segment records of a node, for unified management and downstream
-  // consumers (log search, future UI/NATS export, tests).
-  segments(nodeId: string): SegmentRecord[] {
-    return this.nodes.get(nodeId)?.store.recent() ?? []
   }
 
   pushFrame(nodeId: string, data: Uint8Array): void {
@@ -158,10 +147,18 @@ export class AiService {
     const signal = runtime?.recognitionAbort?.signal
     if (this.stopped || !runtime || !signal)
       return
-    runtime.queue.add(() => this.recognition.process(nodeId, runtime.store, segment, signal))
+    runtime.queue.add(async () => {
+      try {
+        await this.recognition.process(nodeId, runtime.transcripts, segment, signal)
+      }
+      catch (error) {
+        if (!this.stopped && !signal.aborted)
+          console.warn(`${logTimestamp()} [${nodeId}]: 音频段处理失败: ${errorMessage(error)}`)
+      }
+    })
   }
 
-  private logDiscard(nodeId: string, reason: DiscardReason, durationMs: number, _minMs?: number): void {
+  private logDiscard(nodeId: string, reason: DiscardReason, durationMs: number): void {
     const seconds = (durationMs / 1000).toFixed(1)
     if (reason === 'short') {
       console.log(`${logTimestamp()} [${nodeId}]: 丢弃段 ${seconds}s`)
@@ -173,8 +170,4 @@ export class AiService {
       console.log(`${logTimestamp()} [${nodeId}]: 音频流重置，丢弃未完成段 ${seconds}s`)
     }
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

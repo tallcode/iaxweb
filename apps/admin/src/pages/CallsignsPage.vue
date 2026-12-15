@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import type { AdminCallsignSort, AdminCallsignsPage, AdminCallsignSummary } from '@iaxweb/contracts'
-import { adminCallsignSortSchema } from '@iaxweb/contracts'
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { adminSession } from '../admin-session'
-import { callsignsApi } from '../api/callsigns'
-import { ApiError, apiErrorMessage } from '../api/client'
-import { sessionApi } from '../api/session'
+import type { AdminCallsignSort, AdminCallsignSummary } from '@iaxweb/contracts'
+import { RouterLink } from 'vue-router'
 import AdminPageHeader from '../components/AdminPageHeader.vue'
 import AdminPagination from '../components/AdminPagination.vue'
+import { useAdminLogout } from '../composables/use-admin-logout'
+import { useCallsignsQuery } from '../composables/use-callsigns-query'
 import { formatRecordTime } from '../utils/records-format'
 
-const defaultSort = 'lastSeenAt'
+const numberFormat = new Intl.NumberFormat('zh-CN')
 const activityWeeks = ['最近 7 天', '7–14 天前', '14–21 天前', '21–28 天前']
 const sortColumns: { key: AdminCallsignSort, label: string, hint?: string }[] = [
   { key: 'recognitionCount', label: '识别次数', hint: '每条记录计一次。优先采用人工填写的主叫呼号，未填写时采用 AI 识别的主叫呼号。' },
@@ -20,108 +16,27 @@ const sortColumns: { key: AdminCallsignSort, label: string, hint?: string }[] = 
   { key: 'voicedMs', label: '语音总时长' },
 ]
 
-const router = useRouter()
-const route = useRoute()
-const page = shallowRef<AdminCallsignsPage>()
-const pageInput = ref('1')
-const status = ref('')
-const loading = ref(false)
-const loggingOut = ref(false)
-const numberFormat = new Intl.NumberFormat('zh-CN')
-const requestedPage = computed(() => {
-  const value = typeof route.query.page === 'string' ? Number(route.query.page) : NaN
-  return Number.isSafeInteger(value) && value > 0 ? value : 1
+const {
+  page,
+  pageInput,
+  currentPage,
+  pageCount,
+  appliedSort,
+  loading,
+  status,
+  reload,
+  cancelLoad,
+  changeSort,
+  changePage,
+  goToPage,
+} = useCallsignsQuery(canLoad)
+const { loggingOut, logout } = useAdminLogout({
+  beforeLogout: cancelLoad,
+  onError: message => status.value = message,
 })
-const requestedSort = computed(() => adminCallsignSortSchema.safeParse(route.query.sort).data ?? defaultSort)
-const appliedSort = ref(requestedSort.value)
-const currentPage = computed(() => page.value?.page ?? 1)
-const pageCount = computed(() => page.value ? Math.max(1, Math.ceil(page.value.total / page.value.pageSize)) : 1)
-let request: AbortController | undefined
 
-watch([requestedPage, requestedSort], ([pageNumber, sort]) => void load(pageNumber, sort), { immediate: true })
-onBeforeUnmount(() => request?.abort())
-
-async function load(pageNumber: number, sort: AdminCallsignSort): Promise<void> {
-  if (loggingOut.value)
-    return
-  request?.abort()
-  loading.value = true
-  status.value = ''
-  const activeRequest = new AbortController()
-  request = activeRequest
-  try {
-    const result = await callsignsApi.list(pageNumber, sort, activeRequest.signal)
-    if (activeRequest.signal.aborted)
-      return
-    const changedView = page.value !== undefined && (result.page !== currentPage.value || sort !== appliedSort.value)
-    page.value = result
-    appliedSort.value = sort
-    pageInput.value = String(result.page)
-    if (changedView)
-      window.scrollTo({ top: 0 })
-  }
-  catch (error) {
-    if (activeRequest.signal.aborted)
-      return
-    pageInput.value = String(currentPage.value)
-    if (error instanceof ApiError && error.status === 401)
-      await router.replace('/')
-    else
-      status.value = apiErrorMessage(error, '加载呼号失败，请重试')
-  }
-  finally {
-    if (request === activeRequest) {
-      loading.value = false
-      request = undefined
-    }
-  }
-}
-
-function changeSort(sort: AdminCallsignSort): void {
-  if (sort === requestedSort.value) {
-    if (sort !== appliedSort.value)
-      void load(requestedPage.value, sort)
-    return
-  }
-  void router.push({ query: { ...route.query, page: undefined, sort: sort === defaultSort ? undefined : sort } })
-}
-
-function changePage(pageNumber: number): void {
-  const target = Math.min(Math.max(pageNumber, 1), pageCount.value)
-  if (target === currentPage.value) {
-    pageInput.value = String(currentPage.value)
-    return
-  }
-  if (target === requestedPage.value)
-    void load(target, requestedSort.value)
-  else
-    void router.push({ query: { ...route.query, page: target === 1 ? undefined : String(target) } })
-}
-
-function goToPage(): void {
-  const target = Number(pageInput.value)
-  if (Number.isSafeInteger(target))
-    changePage(target)
-  else
-    pageInput.value = String(currentPage.value)
-}
-
-async function logout(): Promise<void> {
-  if (loggingOut.value)
-    return
-  loggingOut.value = true
-  request?.abort()
-  try {
-    await sessionApi.logout()
-    adminSession.value = null
-    await router.replace('/')
-  }
-  catch (error) {
-    status.value = apiErrorMessage(error, '注销失败，请重试')
-  }
-  finally {
-    loggingOut.value = false
-  }
+function canLoad(): boolean {
+  return !loggingOut.value
 }
 
 function formatDuration(durationMs: number): string {
@@ -139,27 +54,13 @@ function describeActivity(weeklyActivity: AdminCallsignSummary['weeklyActivity']
 
 <template>
   <div class="min-h-dvh bg-slate-950 text-slate-100">
-    <AdminPageHeader title="呼号管理" :username="adminSession?.username ?? ''" :logging-out="loggingOut" @logout="logout">
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-4">
-        <RouterLink to="/records" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          记录管理
-        </RouterLink>
-        <template v-if="adminSession?.role === 'admin'">
-          <RouterLink to="/users" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-            用户管理
-          </RouterLink>
-          <RouterLink to="/audio" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-            音频管理
-          </RouterLink>
-        </template>
-      </div>
-    </AdminPageHeader>
+    <AdminPageHeader :logging-out="loggingOut" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto flex min-h-dvh w-full max-w-screen-2xl flex-col px-4 pt-20 sm:px-6 lg:px-8">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-slate-400" role="status">
           最近 3 个月<span v-if="page">共 {{ numberFormat.format(page.total) }} 个主叫呼号</span>
         </p>
-        <button type="button" :disabled="loading || loggingOut" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="load(requestedPage, requestedSort)">
+        <button type="button" :disabled="loading || loggingOut" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="reload">
           {{ loading ? '加载中…' : '刷新列表' }}
         </button>
       </div>

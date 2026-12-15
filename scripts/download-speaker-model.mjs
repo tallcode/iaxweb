@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { SPEAKER_MODEL_NAME, SPEAKER_MODEL_SHA256, SPEAKER_MODEL_URL } from '../apps/backend/src/ai/speaker-model.mjs'
+import { SPEAKER_MODEL_NAME, SPEAKER_MODEL_SHA256, SPEAKER_MODEL_URL } from '../apps/backend/src/ai/speaker/speaker-model.mjs'
 
 const target = fileURLToPath(new URL(`../config/models/${SPEAKER_MODEL_NAME}`, import.meta.url))
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')

@@ -1,15 +1,11 @@
+import type { ModelClientOptions } from './model-request.js'
 import { Buffer } from 'node:buffer'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { CONTEXT_CHAR_LIMIT } from './asr-context-files.js'
+import { ModelRequest } from './model-request.js'
 import { SAMPLE_RATE } from './mulaw.js'
 
-export interface AsrClientOptions {
-  apiKey: string
-  baseUrl: string
+export interface AsrClientOptions extends ModelClientOptions {
   model: string
-  fetchImpl?: typeof fetch
-  retryDelaysMs?: number[]
-  timeoutMs?: number
 }
 
 export interface TranscriptionContext {
@@ -29,77 +25,28 @@ export class AsrError extends Error {
 }
 
 const ASR_PATH = '/api/v1/services/aigc/multimodal-generation/generation'
-const DEFAULT_TIMEOUT_MS = 30_000
 const DEFAULT_RETRY_DELAYS_MS = [1_000, 3_000]
 
 // Synchronous DashScope ASR client (multimodal-generation endpoint). Sends
 // one closed audio segment per request with instant hotwords and the rolling
 // background/previous-transcript context.
 export class AsrClient {
-  private readonly apiKey: string
-  private readonly url: string
   private readonly model: string
-  private readonly fetchImpl: typeof fetch
-  private readonly retryDelaysMs: number[]
-  private readonly timeoutMs: number
+  private readonly request: ModelRequest
 
   constructor(options: AsrClientOptions) {
-    this.apiKey = options.apiKey
-    this.url = `${options.baseUrl}${ASR_PATH}`
     this.model = options.model
-    this.fetchImpl = options.fetchImpl ?? fetch
-    this.retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.request = new ModelRequest(options, ASR_PATH, DEFAULT_RETRY_DELAYS_MS, AsrError)
   }
 
   async transcribe(wav: Uint8Array, context: TranscriptionContext = {}, signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted()
     const body = buildRequestBody(this.model, wav, context)
-    let lastError: unknown = new AsrError('ASR request failed')
-    for (let attempt = 0; attempt <= this.retryDelaysMs.length; attempt++) {
-      try {
-        return await this.requestOnce(body, signal)
-      }
-      catch (error) {
-        signal?.throwIfAborted()
-        lastError = error
-        const delay = this.retryDelaysMs[attempt]
-        if (delay === undefined || attempt >= this.retryDelaysMs.length || !isRetryable(error))
-          break
-        await sleep(delay, undefined, { signal })
-      }
-    }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError))
+    return this.request.withRetry(() => this.requestOnce(body, signal), signal)
   }
 
   private async requestOnce(body: unknown, signal?: AbortSignal): Promise<string> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
-    let response: Response
-    try {
-      response = await this.fetchImpl(this.url, {
-        body: JSON.stringify(body),
-        headers: {
-          'authorization': `Bearer ${this.apiKey}`,
-          'content-type': 'application/json',
-        },
-        method: 'POST',
-        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
-      })
-    }
-    catch (error) {
-      clearTimeout(timer)
-      throw new AsrError(`网络错误: ${errorMessage(error)}`)
-    }
-
-    let text: string
-    try {
-      text = await response.text()
-    }
-    finally {
-      clearTimeout(timer)
-    }
-
+    const { response, text } = await this.request.post(body, signal)
     if (!response.ok && isNoWordsResponse(text))
       return ''
     if (!response.ok)
@@ -176,14 +123,6 @@ export function extractAsrText(body: unknown): string | undefined {
   return undefined
 }
 
-function isRetryable(error: unknown): boolean {
-  if (!(error instanceof AsrError))
-    return false
-  if (error.status === undefined)
-    return true // network failure or timeout
-  return error.status === 429 || error.status >= 500
-}
-
 function errorDetail(text: string): string {
   try {
     const parsed = JSON.parse(text) as { code?: unknown, message?: unknown }
@@ -208,8 +147,4 @@ function isNoWordsResponse(text: string): boolean {
   catch {
     return text.toUpperCase().includes('ASR_RESPONSE_HAVE_NO_WORDS')
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

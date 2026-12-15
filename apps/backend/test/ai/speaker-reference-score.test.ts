@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SPEAKER_DIMENSIONS } from '../../src/ai/speaker-model.mjs'
-import { SpeakerExtractor } from '../../src/ai/speaker.js'
+import { SpeakerExtractor } from '../../src/ai/speaker/speaker-extractor.js'
+import { SPEAKER_DIMENSIONS } from '../../src/ai/speaker/speaker-model.mjs'
 
 function vector(first: number, second: number = 0): Float32Array {
   const result = new Float32Array(SPEAKER_DIMENSIONS)

@@ -98,10 +98,11 @@ describe('reconnecting WebSocket', () => {
 describe('status models', () => {
   it('shows the configured repeaters in summary order with their current status', () => {
     const dots = repeaterSummaryDots({
-      1801: { NAME: 'BR5AF', ONLINE: true, TX_SOURCE: 'remote', TYPE: 'REPEATER' },
+      1801: { NAME: ' br5Af ', ONLINE: true, TX_SOURCE: 'remote', TYPE: 'REPEATER' },
       1802: { NAME: 'BR5AO', ONLINE: true, TX_SOURCE: 'system', TYPE: 'REPEATER' },
       1803: { NAME: 'BR5AR', ONLINE: false, TX_SOURCE: 'local', TYPE: 'REPEATER' },
-      1901: { NAME: 'BR5AI', ONLINE: true, TYPE: 'REPEATER' },
+      1900: { NAME: 'BR5AI', ONLINE: false, TYPE: 'HUB' },
+      1901: { NAME: 'br5ai', ONLINE: true, TYPE: 'REPEATER' },
       1902: { NAME: 'BR5BB', ONLINE: true, TX_SOURCE: 'local', TYPE: 'REPEATER' },
     })
 

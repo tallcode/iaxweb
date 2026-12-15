@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { cmuPhones, correctChineseWord, correctEnglishWord, correctExplanationText, correctExplanationWord, featurePhoneDistance, pinyinSyllables, tokenDistance } from '../../src/ai/phonetic-corrector.js'
+import { cmuPhones, correctChineseWord, correctEnglishWord, correctExplanationWord, featurePhoneDistance, normalizePhoneticText, pinyinSyllables, tokenDistance } from '../../src/ai/callsign/phonetic-corrector.js'
 
 test('reads stress-free ARPABET phones from CMUdict', () => {
   assert.deepEqual(cmuPhones('bravo'), ['B', 'R', 'AA', 'V', 'OW'])
@@ -57,7 +57,7 @@ test('does not pull unrelated words into the explanation set', () => {
 })
 
 test('corrects a complete transcript while preserving unrelated text', () => {
-  assert.deepEqual(correctExplanationText('这里是 Bravo Golf Five Foxtrot 补拉窝 Tango，f。'), {
+  assert.deepEqual(normalizePhoneticText('这里是 Bravo Golf Five Foxtrot 补拉窝 Tango，f。'), {
     corrections: [{
       canonical: 'bravo',
       distance: 0,
@@ -73,20 +73,20 @@ test('corrects a complete transcript while preserving unrelated text', () => {
 
 test('does not correct ordinary Chinese particles to explanation words', () => {
   assert.equal(correctChineseWord('吗'), undefined)
-  assert.deepEqual(correctExplanationText('是吗？'), { corrections: [], text: '是吗？' })
+  assert.deepEqual(normalizePhoneticText('是吗？'), { corrections: [], text: '是吗？' })
 })
 
 test('protects multiword X Ray before the isolated X can become Echo', () => {
   for (const spelling of ['X Ray', 'x ray', 'X   Ray', 'X-ray', 'Xray']) {
     const text = `Bravo Golf Five Golf ${spelling} Delta`
-    assert.deepEqual(correctExplanationText(text), { corrections: [], text })
+    assert.deepEqual(normalizePhoneticText(text), { corrections: [], text })
     assert.equal(correctExplanationWord(spelling)?.symbol, 'X')
   }
 })
 
 test('uses a sliding English phone window only inside an explanation-word context', () => {
   assert.equal(featurePhoneDistance(['TH', 'AE', 'NG', 'K', 'Y', 'UW'], ['T', 'AE', 'NG', 'G', 'OW']), 1)
-  assert.deepEqual(correctExplanationText('Bravo Germany Five Foxtrot Bravo, thank you'), {
+  assert.deepEqual(normalizePhoneticText('Bravo Germany Five Foxtrot Bravo, thank you'), {
     corrections: [{
       canonical: 'tango',
       distance: 1,
@@ -98,5 +98,5 @@ test('uses a sliding English phone window only inside an explanation-word contex
     }],
     text: 'Bravo Germany Five Foxtrot Bravo, Tango',
   })
-  assert.deepEqual(correctExplanationText('thank you for your help'), { corrections: [], text: 'thank you for your help' })
+  assert.deepEqual(normalizePhoneticText('thank you for your help'), { corrections: [], text: 'thank you for your help' })
 })

@@ -2,10 +2,11 @@ import type { BackfillMode, BackfillRecord } from '../../records/embedding-backf
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { z } from 'zod'
+import { fileErrorCode, isMissingFile } from '../../file-errors.js'
 import { eligibleForBackfill, EmbeddingBackfillStore } from '../../records/embedding-backfill-store.js'
-import { SPEAKER_VERSION } from '../speaker-model.mjs'
-import { speakerWavFile } from '../speaker-wav.js'
-import { fileErrorCode, isPermissionError } from './files.js'
+import { SPEAKER_VERSION } from '../speaker/speaker-model.mjs'
+import { speakerWavFile } from '../speaker/speaker-wav.js'
+import { isPermissionError } from './files.js'
 
 const inventorySchema = z.object({
   records: z.number(),
@@ -91,7 +92,7 @@ export async function buildBackfillManifest(options: EmbeddingBackfillOptions): 
           catch (error) {
             if (isPermissionError(error))
               throw error
-            if (fileErrorCode(error) === 'ENOENT')
+            if (isMissingFile(error))
               return 'missing'
             if (fileErrorCode(error))
               throw error

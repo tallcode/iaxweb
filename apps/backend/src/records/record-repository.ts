@@ -1,9 +1,11 @@
 import type { AdminCallsignSort, AdminCallsignsPage, AudioQuality, PersistedRecord, RadioSignal } from '@iaxweb/contracts'
-import type { PublicRecordQueries, RecognitionRepository, RecordListRepository, SpeakerReferenceRepository } from './ports.js'
+import type { CallsignQueries, PublicRecordQueries, RecognitionRepository, RecordListRepository, SpeakerReferenceRepository } from './ports.js'
+import type { RecordingStore } from './recording-store.js'
 import type { ManualReviewPatch, PendingReviewedVoiceprint, ReadyVoiceprint, RecognitionRecord, RecordPage, SpeakerReferenceGroup, SpeakerSearchResult, SpeechHour, StoredSpot, Voiceprint } from './types.js'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { SqliteCallsignQueries } from './sqlite/callsign-queries.js'
 import { SqlitePublicRecordQueries } from './sqlite/public-queries.js'
 import { SqliteRecordStore } from './sqlite/record-store.js'
 import { initializeRecordSchema } from './sqlite/schema.js'
@@ -13,13 +15,14 @@ export type { ManualReviewPatch, RecordPage, SpeechHour, StoredSpot } from './ty
 export type { PersistedRecord } from '@iaxweb/contracts'
 
 // Owns the connection shared by record writes, voiceprints and public queries.
-export class RecordRepository implements RecognitionRepository, RecordListRepository, SpeakerReferenceRepository, PublicRecordQueries {
+export class RecordRepository implements RecognitionRepository, RecordListRepository, CallsignQueries, SpeakerReferenceRepository, PublicRecordQueries {
   private readonly database: DatabaseSync
   private readonly records: SqliteRecordStore
   private readonly speakers: SqliteSpeakerStore
+  private readonly callsignQueries: SqliteCallsignQueries
   private readonly publicQueries: SqlitePublicRecordQueries
 
-  constructor(databaseFile: string) {
+  constructor(databaseFile: string, recordings?: Pick<RecordingStore, 'recoverRemovals'>) {
     if (databaseFile !== ':memory:')
       mkdirSync(dirname(databaseFile), { recursive: true })
     this.database = new DatabaseSync(databaseFile, { timeout: 5_000, allowExtension: true })
@@ -30,6 +33,12 @@ export class RecordRepository implements RecognitionRepository, RecordListReposi
       this.database.exec('PRAGMA foreign_keys = ON')
       this.database.exec('BEGIN IMMEDIATE')
       initializeRecordSchema(this.database)
+      this.speakers = new SqliteSpeakerStore(this.database)
+      this.records = new SqliteRecordStore(this.database, this.speakers)
+      this.callsignQueries = new SqliteCallsignQueries(this.database)
+      this.publicQueries = new SqlitePublicRecordQueries(this.database)
+      // Exclude other writers while reconciling interrupted recording deletions.
+      recordings?.recoverRemovals(id => this.records.find(id))
       this.database.exec('COMMIT')
     }
     catch (error) {
@@ -37,9 +46,6 @@ export class RecordRepository implements RecognitionRepository, RecordListReposi
       this.database.close()
       throw error
     }
-    this.speakers = new SqliteSpeakerStore(this.database)
-    this.records = new SqliteRecordStore(this.database, this.speakers)
-    this.publicQueries = new SqlitePublicRecordQueries(this.database)
   }
 
   close(): void {
@@ -66,8 +72,8 @@ export class RecordRepository implements RecognitionRepository, RecordListReposi
     return this.records.find(id)
   }
 
-  delete(id: string, removeRecording: () => void): boolean {
-    return this.records.delete(id, removeRecording)
+  delete(id: string, stageRecording: (record: PersistedRecord) => void): boolean {
+    return this.records.delete(id, stageRecording)
   }
 
   list(page: number, pageSize: number, callsign?: string, editedOnly?: boolean, reviewedOnly?: boolean): RecordPage {
@@ -79,7 +85,7 @@ export class RecordRepository implements RecognitionRepository, RecordListReposi
   }
 
   listRecentCallsigns(endAt: string, requestedPage: number, sort: AdminCallsignSort): AdminCallsignsPage {
-    return this.records.listRecentCallsigns(endAt, requestedPage, sort)
+    return this.callsignQueries.listRecentCallsigns(endAt, requestedPage, sort)
   }
 
   updateVoiceprint(id: string, voiceprint: Voiceprint): boolean {

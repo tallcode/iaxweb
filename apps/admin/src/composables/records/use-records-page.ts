@@ -1,10 +1,9 @@
 import type { PersistedRecord } from '@iaxweb/contracts'
 import type { RecordInteractionsContext } from './types'
-import { computed, readonly, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { adminSession } from '../../admin-session'
-import { apiErrorMessage } from '../../api/client'
-import { sessionApi } from '../../api/session'
+import { useAdminLogout } from '../use-admin-logout'
 import { useRecordDeletion } from './use-record-deletion'
 import { useRecordEditing } from './use-record-editing'
 import { useRecordingPlayback } from './use-recording-playback'
@@ -14,8 +13,6 @@ import { useSpeakerRecognition } from './use-speaker-recognition'
 
 export function useRecordsPage(options: { initialCallsign: string, onNavigate: () => void }) {
   const router = useRouter()
-  const loggingOut = ref(false)
-  const username = computed(() => adminSession.value?.username ?? '')
   const isAdministrator = computed(() => adminSession.value?.role === 'admin')
   const feedback = useRecordsFeedback(recordSummary)
   const query = useRecordsQuery({
@@ -27,6 +24,15 @@ export function useRecordsPage(options: { initialCallsign: string, onNavigate: (
     onNavigate: options.onNavigate,
   })
   const playback = useRecordingPlayback(feedback.showError)
+  const { loggingOut, logout } = useAdminLogout({
+    canLogout: canChange,
+    beforeLogout() {
+      query.abort()
+      playback.stopPlayback()
+    },
+    onLoggedOut: query.clear,
+    onError: feedback.showError,
+  })
   const editing = useRecordEditing({
     feedback,
     canEdit: canEditRecord,
@@ -98,25 +104,6 @@ export function useRecordsPage(options: { initialCallsign: string, onNavigate: (
   async function onUnauthorized(): Promise<void> {
     await router.replace('/')
   }
-  async function logout(): Promise<void> {
-    if (!canChange())
-      return
-    loggingOut.value = true
-    query.abort()
-    playback.stopPlayback()
-    try {
-      await sessionApi.logout()
-      adminSession.value = null
-      query.clear()
-      await router.replace('/')
-    }
-    catch (error) {
-      feedback.showError(apiErrorMessage(error, '注销失败，请重试'))
-    }
-    finally {
-      loggingOut.value = false
-    }
-  }
 
   // Only these explicit view interfaces are provided to descendants. Controller
   // internals such as reload/abort/updateRecord remain owned by this coordinator.
@@ -126,9 +113,7 @@ export function useRecordsPage(options: { initialCallsign: string, onNavigate: (
     deletion: { state: deletion.state, confirm: deletion.confirm, cancel: deletion.cancel },
     feedback: feedback.state,
     speakerRecognition,
-    username,
-    isAdministrator,
-    loggingOut: readonly(loggingOut),
+    loggingOut,
     controlsDisabled: computed(() => !canChange()),
     logout,
   }

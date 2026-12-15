@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AudioQualityService } from '../../src/ai/audio-quality.js'
+import { AudioQualityService } from '../../src/ai/quality/audio-quality.js'
 
 test('quality failures are rejected without any model and keep their measurement result', async () => {
   const service = new AudioQualityService()

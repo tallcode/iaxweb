@@ -1,7 +1,6 @@
-import type { RepeaterEvent } from '../../public/src/repeater-data.js'
+import type { RepeaterEvent, SpotEvent } from '@iaxweb/contracts'
 import type { NodeDefinitions } from './allmon3/index.js'
 import type { AiConfig, AppConfig } from './config.js'
-import type { SpotEvent } from './spots/spot-store.js'
 import { resolve } from 'node:path'
 import fastifyCompress from '@fastify/compress'
 import fastifyCookie from '@fastify/cookie'
@@ -11,9 +10,9 @@ import Fastify from 'fastify'
 import { AdminAuth } from './admin/auth.js'
 import { LoginRateLimiter } from './admin/login-rate-limiter.js'
 import { loadAsrContext } from './ai/asr-context-files.js'
-import { AudioQualityService } from './ai/audio-quality.js'
+import { AudioQualityService } from './ai/quality/audio-quality.js'
 import { AiService } from './ai/service.js'
-import { SpeakerReferenceService } from './ai/speaker-references.js'
+import { SpeakerReferenceService } from './ai/speaker/speaker-references.js'
 import { Allmon3StatusService } from './allmon3/index.js'
 import { AudioRuntime } from './gateway/audio-runtime.js'
 import { createConnectionOptions } from './gateway/nats-audio.js'
@@ -26,9 +25,10 @@ import { registerStaticRoutes } from './http/static-routes.js'
 import { registerWebSocketRoutes } from './http/websocket-routes.js'
 import { watchNotices } from './notices.js'
 import { RecordRepository } from './records/record-repository.js'
+import { RecordingStore } from './records/recording-store.js'
 import { StatsCache } from './records/stats-cache.js'
 import { loadRepeaterEvents } from './repeater-events.js'
-import { SpotStore } from './spots/spot-store.js'
+import { SpotRelay } from './spots/spot-relay.js'
 
 interface ApplicationOptions {
   config: AppConfig
@@ -48,7 +48,9 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     throw new Error(`AI_LLM_API_KEY is required when AI_LLM_ENABLED=true for nodes: ${aiNodeIds.join(', ')}`)
 
   const asrContext = aiNodeIds.length > 0 ? loadAsrContext(aiConfig.hotwordsFile, aiConfig.backgroundFile) : undefined
-  const recordRepository = aiConfig.persistenceEnabled ? new RecordRepository(aiConfig.databaseFile) : undefined
+  const recordRepository = aiConfig.persistenceEnabled
+    ? new RecordRepository(aiConfig.databaseFile, new RecordingStore(aiConfig.recordingsDirectory))
+    : undefined
   const audioQuality = new AudioQualityService()
   const speakerReferences = recordRepository
     ? new SpeakerReferenceService({ repository: recordRepository, recordingsDirectory: aiConfig.recordingsDirectory, modelFile: aiConfig.speakerModelFile, audioQuality })
@@ -56,8 +58,8 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   const adminAuth = recordRepository ? new AdminAuth(aiConfig.adminFile, aiConfig.sessionsFile) : undefined
 
   const spotPublishingEnabled = aiConfig.llm.publishSpot
-  const spotStore = spotPublishingEnabled
-    ? new SpotStore({
+  const spotRelay = spotPublishingEnabled
+    ? new SpotRelay({
         createConnection: () => connect({
           ...createConnectionOptions(config.nats),
           name: 'iaxweb-spots',
@@ -80,7 +82,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
         audioQuality,
         getSourceRepeaterId: nodeId => allmon3.sourceRepeaterId(nodeId),
         nodeIds: aiNodeIds,
-        ...(spotStore ? { onSpot: (spot: SpotEvent) => spotStore.publish(spot) } : {}),
+        ...(spotRelay ? { onSpot: (spot: SpotEvent) => spotRelay.publish(spot) } : {}),
         ...(recordRepository ? { repository: recordRepository } : {}),
         ...(speakerReferences ? { speakerReferences } : {}),
       })
@@ -117,7 +119,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   app.register(registerPublicRoutes, {
     getHealth: () => ({
       allmon3: Boolean(allmon3.currentSnapshot),
-      nats: audioRuntime.connected,
+      nats: audioRuntime.natsConnected,
     }),
     ...(stats ? { stats } : {}),
   })
@@ -132,7 +134,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     recordRepository,
     speakerReferences,
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
-    ...(spotStore ? { spotStore } : {}),
+    ...(spotRelay ? { spotRelay } : {}),
   })
   app.register(registerWebSocketRoutes, { currentSnapshot: () => allmon3.currentSnapshot, streams })
 
@@ -165,7 +167,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     speakerReferences?.start()
     stopWebSocketHeartbeat = startWebSocketHeartbeat(app.websocketServer)
 
-    void spotStore?.start(spot => streams.publishSpot(spot))
+    void spotRelay?.start(spot => streams.publishSpot(spot))
     allmon3.start()
     audioRuntime.start()
 
@@ -189,7 +191,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
         client.close(1001, 'Server shutting down')
       await app.close()
       await audioRuntime.stop()
-      await spotStore?.close()
+      await spotRelay?.close()
     }
     finally {
       recordRepository?.close()

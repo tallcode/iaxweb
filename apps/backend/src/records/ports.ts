@@ -24,12 +24,15 @@ export interface SpeakerReferenceRepository extends RecordLookup {
 
 export interface ReviewRepository extends RecordLookup {
   updateManualReview: (id: string, patch: ManualReviewPatch, allowReviewed?: boolean) => boolean
-  delete: (id: string, removeRecording: () => void) => boolean
+  delete: (id: string, stageRecording: (record: PersistedRecord) => void) => boolean
 }
 
 export interface RecordListRepository extends ReviewRepository {
   list: (page: number, pageSize: number, callsign?: string, editedOnly?: boolean, reviewedOnly?: boolean) => RecordPage
   listContaining: (id: string, pageSize: number) => RecordPage | undefined
+}
+
+export interface CallsignQueries {
   listRecentCallsigns: (endAt: string, requestedPage: number, sort: AdminCallsignSort) => AdminCallsignsPage
 }
 

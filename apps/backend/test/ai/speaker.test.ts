@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSpeakerMeasurements } from '../../src/ai/speaker-measurements.js'
-import { SPEAKER_IDLE_TIMEOUT_MS } from '../../src/ai/speaker-resources.js'
-import { SpeakerExtractor } from '../../src/ai/speaker.js'
+import { SpeakerExtractor } from '../../src/ai/speaker/speaker-extractor.js'
+import { createSpeakerMeasurements } from '../../src/ai/speaker/speaker-measurements.js'
+import { SPEAKER_IDLE_TIMEOUT_MS } from '../../src/ai/speaker/speaker-resources.js'
 
 test('insufficient voiced audio does not start a native worker', async () => {
   const extractor = new SpeakerExtractor('/missing/model.onnx')

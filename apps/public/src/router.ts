@@ -1,5 +1,5 @@
+import { REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 import { createRouter, createWebHistory } from 'vue-router'
-import { REPEATER_PAGE_TITLE } from './repeater-data'
 
 export const router = createRouter({
   history: createWebHistory(),

@@ -5,7 +5,6 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import StatsBarChart from '../components/StatsBarChart.vue'
 import StatsHeatmap from '../components/StatsHeatmap.vue'
 
-const emit = defineEmits<{ pageReady: [] }>()
 const stats = shallowRef<PublicStats>()
 const state = ref<'loading' | 'ready' | 'unavailable' | 'error'>('loading')
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: 'Asia/Shanghai' })
@@ -52,10 +51,7 @@ const view = computed(() => {
   }
 })
 
-onMounted(() => {
-  emit('pageReady')
-  void load()
-})
+onMounted(load)
 onBeforeUnmount(() => request?.abort())
 
 async function load(): Promise<void> {

@@ -52,10 +52,10 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 }
 ```
 
-- `AUDIO: true` 开放该节点的网页实时收听。公开站在已开放收听的 HUB 卡片上显示播放按钮。
+- `AUDIO: true` 开放该节点的网页实时收听。公开站在已开放收听的 HUB 卡片上显示播放按钮。首次播放需确认收听须知。确认在当前标签页会话内有效，刷新页面后仍然有效。浏览器禁用会话存储时，每次开始播放都需重新确认。
 - `AI: true` 启用该节点的 AI 值机员，需填写对应的 [AI 配置](#ai-与记录管理)。两个开关独立，任意一项为 `true` 时，后端订阅该节点的音频。两项默认均为关闭。
 - 地图优先使用 `LOCATION` 中的 WGS84 经纬度。省略 `LOCATION` 时，按 `GB` 使用县区内部中心。
-- `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`，仅在 `/repeaters` 列表显示。
+- `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`。`/repeaters` 列表显示配置的模式，拓扑卡片用 F 表示 FM、C 表示 C4FM。
 
 可在 `config/events.json` 中维护中继大事记。文件是 JSON 数组，每条包含 `date`（`YYYY-MM-DD`）和 `description`（中文事件说明）。`/repeaters` 会自动按日期从新到旧显示。缺少该文件或数组为空时，页面隐藏大事记。修改后重启后端生效。Docker 部署时将文件放在宿主机的 `config/` 目录。
 
@@ -159,6 +159,7 @@ cp examples/ai/schema.json config/schema.json
 
 - 模型提取原文中的自报和字母解释法证据，由程序匹配最终呼号。后端启动时一起加载并校验提示词与 Schema。文件缺失、不可读或无效时跳过呼号解析，语音转写照常进行。更新这两个文件后重启后端。
 - `AI_LLM_PUBLISH_SPOT=false` 会关闭公开 AI Spots 面板、实时发布和历史返回。该设置可与后台转写、记录和人工审核独立使用。
+- 使用 Qwen 时默认发送 `enable_thinking: false`，DeepSeek 官方接口默认发送 `thinking.type=disabled`。其他兼容接口默认省略思考开关，可用 `AI_LLM_ENABLE_THINKING=true` 或 `false` 显式指定。
 - 后端启动时从 `config/hotwords.json` 和 `config/background.txt` 读取 ASR 的热词与背景，也可通过 `AI_HOTWORDS_FILE` 和 `AI_BACKGROUND_FILE` 指定路径。至少有一个节点启用 AI 时，热词文件缺失、无法读取或内容无效都会使后端启动失败。无需热词时可填写 `{}`。背景文件缺失或无法读取时省略背景，语音转写照常进行。更新文件后重启后端。[背景示例](examples/ai/background.txt)
 
 ### 记录管理与账号
@@ -184,9 +185,13 @@ npm run hash-admin-password -- 'replace-with-your-password'
 
 | 角色 | 权限 |
 | --- | --- |
-| `viewer` | 查看记录、回听录音 |
-| `editor` | 在查看权限基础上，编辑未标注记录的转写和主叫、被叫呼号 |
+| `viewer` | 查看记录和呼号统计、回听录音 |
+| `editor` | 拥有查看权限，可在记录页编辑未标注记录的转写和主叫呼号 |
 | `admin` | 查看、编辑、标注和删除记录，手动声纹识别，管理用户和音频 |
+
+记录页面显示来源中继，保留历史被叫呼号和“已编辑”筛选。接口仍允许编辑者修改未标注记录的被叫呼号，管理员也可以修改已标注记录。
+
+`/admin/callsigns` 从查询时刻按上海时间回溯三个月，按有效主叫呼号汇总。非空的人工呼号优先于自动识别结果，统计和公开 Spot 都排除空呼号及 `N0CALL`。
 
 管理员可以在 `/admin/audio` 暂停和恢复 HUB 节点的网页收听或 AI 识别。只有 `config/nodes.json` 中设为 `true` 的开关才能临时调整。两项都关闭时，后端停止订阅该节点的音频。后端重启后，开关恢复为配置文件里的值。
 
@@ -232,6 +237,8 @@ npm run download:speaker-model
 | `data/embedding-backfill/` | 声纹补算清单、进度和备份 |
 | `data/coverage/` | 可选地图覆盖预测图层 |
 
+删除记录时，后端先把 WAV 移到录音根目录下的 `.pending-deletions/`，数据库提交成功后再清理文件。日期目录和暂存目录需要位于同一文件系统。服务意外退出后，下次启动会核对数据库，恢复未完成删除的录音或清理已删除记录的残留文件。备份录音时请包含这个隐藏目录，并与对应的数据库一起恢复。
+
 在装有 `sqlite3` 的宿主机执行以下命令，可在服务运行时备份 `data/ai.sqlite`。备份默认输出到 `data/backups/`，第二个参数可指定输出目录。脚本以传入目录下的 `ai.sqlite` 为源，录音和部署配置需单独备份。
 
 ```bash
@@ -274,9 +281,10 @@ node scripts/pack-coverage.mjs BR5AI /path/to/coverage.geojson
 | 路径 | 职责 |
 | --- | --- |
 | `apps/backend/` | Fastify HTTP 与 WebSocket、上游网关、AI 识别和 SQLite 持久化 |
+| `apps/backend/src/ai/` | 语音转写和识别流程，`callsign/` 处理呼号，`speaker/` 处理声纹，`quality/` 评估音质 |
 | `apps/public/` | Vue / Vite 公开站、拓扑、地图、实时播放和统计 |
 | `apps/admin/` | Vue / Vite 管理后台 |
-| `packages/contracts/` | 前后端共享类型和接口 Schema |
+| `packages/contracts/` | 前后端共享类型和接口 Schema，`@iaxweb/contracts/node` 提供节点配置解析和中继目录渲染 |
 | `packages/audio-protocol/` | 公开站和后端共享的实时音频帧解析与 PCMU 解码 |
 | `examples/ai/`、`scripts/` | AI 示例配置、备份和维护工具 |
 | `config/`、`data/` | 部署配置与运行数据，随宿主机管理 |

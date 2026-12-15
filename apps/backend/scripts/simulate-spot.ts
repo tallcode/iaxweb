@@ -5,21 +5,21 @@ import { connect } from '@nats-io/transport-node'
 import { config as loadEnv } from 'dotenv'
 import { loadConfig } from '../src/config.js'
 import { createConnectionOptions } from '../src/gateway/nats-audio.js'
-import { SpotStore } from '../src/spots/spot-store.js'
+import { SpotRelay } from '../src/spots/spot-relay.js'
 
 loadEnv({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../..', '.env'), quiet: true })
 const config = loadConfig()
 
-const store = new SpotStore({
+const relay = new SpotRelay({
   createConnection: () => connect(createConnectionOptions(config.nats)),
 })
 
-await store.start(spot => console.log('received spot:', JSON.stringify(spot, null, 2)))
-store.publish({
+await relay.start(spot => console.log('received spot:', JSON.stringify(spot, null, 2)))
+relay.publish({
   at: new Date().toISOString(),
   callsign: 'BG5ATV',
   id: 'simulated-segment',
   node: '1900',
 })
 await new Promise(resolve => setTimeout(resolve, 100))
-await store.close()
+await relay.close()

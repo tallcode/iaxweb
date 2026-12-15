@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { AdminAudioNode } from '@iaxweb/contracts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { adminSession } from '../admin-session'
+import { useRouter } from 'vue-router'
 import { audioApi } from '../api/audio'
 import { ApiError, apiErrorMessage } from '../api/client'
-import { sessionApi } from '../api/session'
 import AdminPageHeader from '../components/AdminPageHeader.vue'
 import AudioNodeSwitch from '../components/AudioNodeSwitch.vue'
+import { useAdminLogout } from '../composables/use-admin-logout'
 import { useConditionalAutoRefresh } from '../composables/use-conditional-auto-refresh'
 
 const router = useRouter()
@@ -15,9 +14,13 @@ const nodes = ref<AdminAudioNode[]>([])
 const status = ref('')
 const loading = ref(false)
 const saving = ref(false)
-const loggingOut = ref(false)
-const disabled = computed(() => loading.value || saving.value || loggingOut.value)
 let request: AbortController | undefined
+const { loggingOut, logout } = useAdminLogout({
+  canLogout: () => !saving.value,
+  beforeLogout: () => request?.abort(),
+  onError: message => status.value = message,
+})
+const disabled = computed(() => loading.value || saving.value || loggingOut.value)
 
 const refresh = useConditionalAutoRefresh({ canRefresh: () => !disabled.value, refresh: load, intervalMs: 30_000 })
 onMounted(() => void load())
@@ -78,41 +81,11 @@ async function toggle(node: AdminAudioNode, feature: 'audio' | 'ai'): Promise<vo
     request = undefined
   }
 }
-
-async function logout(): Promise<void> {
-  if (saving.value || loggingOut.value)
-    return
-  loggingOut.value = true
-  request?.abort()
-  try {
-    await sessionApi.logout()
-    adminSession.value = null
-    await router.replace('/')
-  }
-  catch (error) {
-    status.value = apiErrorMessage(error, '注销失败，请重试')
-  }
-  finally {
-    loggingOut.value = false
-  }
-}
 </script>
 
 <template>
   <div class="min-h-dvh bg-slate-950 text-slate-100">
-    <AdminPageHeader title="音频管理" :username="adminSession?.username ?? ''" :logging-out="loggingOut" :disabled="saving" @logout="logout">
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-4">
-        <RouterLink to="/records" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          记录管理
-        </RouterLink>
-        <RouterLink to="/callsigns" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          呼号管理
-        </RouterLink>
-        <RouterLink to="/users" class="shrink-0 text-xs text-slate-400 transition hover:text-slate-100 sm:text-sm">
-          用户管理
-        </RouterLink>
-      </div>
-    </AdminPageHeader>
+    <AdminPageHeader :logging-out="loggingOut" :disabled="saving" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto w-full max-w-6xl px-4 pt-24 pb-8 sm:px-6 lg:px-8">
       <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p class="max-w-lg text-sm leading-relaxed text-slate-400">
@@ -128,7 +101,7 @@ async function logout(): Promise<void> {
       <section aria-label="节点音频开关" :aria-busy="loading || saving" class="overflow-clip rounded-xl border border-slate-800 bg-slate-900/70">
         <div aria-hidden="true" class="hidden grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-3 border-b border-slate-800 bg-slate-900 px-5 py-3 text-xs font-medium text-slate-400 md:grid">
           <span>节点</span>
-          <span>音频流</span>
+          <span>消息服务</span>
           <span>网页收听</span>
           <span>AI 识别</span>
         </div>
@@ -144,7 +117,7 @@ async function logout(): Promise<void> {
             </div>
             <div class="flex items-center justify-end gap-2 text-xs text-slate-300 md:justify-start">
               <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full" :class="node.connected ? 'bg-emerald-400' : node.audioEnabled || node.aiEnabled ? 'bg-amber-400' : 'bg-slate-600'" />
-              <span>{{ node.connected ? '已连接' : node.audioEnabled || node.aiEnabled ? '等待连接' : '已停止' }}</span>
+              <span>{{ node.connected ? '消息服务已连接' : node.audioEnabled || node.aiEnabled ? '等待连接消息服务' : '已停止' }}</span>
             </div>
             <div>
               <p class="text-xs text-slate-400 md:hidden">

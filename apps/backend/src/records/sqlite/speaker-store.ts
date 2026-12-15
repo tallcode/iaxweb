@@ -3,8 +3,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { PendingReviewedVoiceprint, ReadyVoiceprint, SpeakerReferenceGroup, SpeakerSearchResult, Voiceprint } from '../types.js'
 import { CALLSIGN_PREFIX_SOURCE } from '@iaxweb/contracts'
 import * as sqliteVec from 'sqlite-vec'
-import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../ai/speaker-model.mjs'
-import { SPEAKER_REFERENCE_LIMIT, SPEAKER_REFERENCE_THRESHOLD } from '../../ai/speaker-reference-score.mjs'
+import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../ai/speaker/speaker-model.mjs'
+import { SPEAKER_REFERENCE_LIMIT, SPEAKER_REFERENCE_THRESHOLD } from '../../ai/speaker/speaker-reference-score.mjs'
 import { isQualityReason, storeAudioQuality, voiceprintQuality } from '../audio-quality.js'
 import { decodeVoiceprint, encodeVoiceprint } from '../voiceprint.js'
 import { requiredNumber, requiredString } from './row-values.js'
@@ -91,11 +91,11 @@ export class SqliteSpeakerStore {
     // Group only after scoring so multiple records for one call remain one hint.
     const rows = this.database.prepare(`
       WITH reviewed AS (
-        SELECT UPPER(COALESCE(s.manual_callsign, s.callsign)) AS callsign, e.embedding
-        FROM ai_segments s JOIN ai_segment_embeddings e ON e.record_id = s.id
+        SELECT s.effective_callsign AS callsign, e.embedding
+        FROM ai_segments_effective s JOIN ai_segment_embeddings e ON e.record_id = s.id
         WHERE s.reviewed = 1 AND e.status = 'ready' AND e.version = ? AND e.dimensions = ? AND s.id != ?
           AND (s.audio_quality IS NULL OR CASE WHEN json_valid(s.audio_quality) THEN json_extract(s.audio_quality, '$.status') END IN ('passed', 'skip'))
-          AND COALESCE(s.manual_callsign, s.callsign) IS NOT NULL
+          AND s.effective_callsign IS NOT NULL
       ), eligible AS MATERIALIZED (
         SELECT * FROM reviewed
         WHERE callsign GLOB ? OR callsign GLOB ?
@@ -135,9 +135,9 @@ export class SqliteSpeakerStore {
 
   recentSpeakerReferences(callsigns: string[], excludeId: string): SpeakerReferenceGroup[] {
     const query = this.database.prepare(`
-      SELECT e.embedding FROM ai_segments s
+      SELECT e.embedding FROM ai_segments_effective s
       JOIN ai_segment_embeddings e ON e.record_id = s.id
-      WHERE COALESCE(s.manual_callsign, s.callsign) COLLATE NOCASE = ?
+      WHERE s.effective_callsign COLLATE NOCASE = ?
         AND s.reviewed = 1 AND e.status = 'ready' AND e.version = ?
         AND e.dimensions = ? AND s.id != ?
         AND (s.audio_quality IS NULL OR CASE WHEN json_valid(s.audio_quality) THEN json_extract(s.audio_quality, '$.status') END IN ('passed', 'skip'))

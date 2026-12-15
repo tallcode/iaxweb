@@ -1,12 +1,11 @@
 import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
-import type { TranscriptTurn } from './callsign-evidence.js'
-import type { CallsignExtraction, PreparedCallsignExtraction } from './callsign-extraction.js'
+import type { CallsignExtraction, PreparedCallsignExtraction } from './callsign/callsign-extraction.js'
 import type { LlmClientOptions } from './llm-client.js'
 import type { LlmConfigFilePaths, LoadedLlmConfig } from './llm-config-files.js'
-import { prepareCallsignExtraction, resolveCallsign } from './callsign-extraction.js'
+import type { TranscriptTurn } from './transcript-history.js'
+import { hasCallsignTrigger, prepareCallsignExtraction, resolveCallsign } from './callsign/callsign-extraction.js'
 import { LlmClient } from './llm-client.js'
 import { loadLlmConfig } from './llm-config-files.js'
-import { correctExplanationText } from './phonetic-corrector.js'
 
 export { LlmError } from './llm-client.js'
 export { validateAgainstSchema } from './schema-validator.js'
@@ -23,8 +22,6 @@ export interface LlmParserOptions extends LlmClientOptions, LlmConfigFilePaths {
   enableThinking?: boolean
   thinkingBudget?: number
 }
-
-const TRIGGER = /[b布补]/i
 
 // One model request extracts identity and spelling; all final matching is code.
 // The raw ASR text is preserved. Phonetic correction only opens the entry gate.
@@ -48,7 +45,7 @@ export class LlmParser {
     const config = this.config
     if (!config)
       return undefined
-    if (!TRIGGER.test(transcript) && !TRIGGER.test(correctExplanationText(transcript).text))
+    if (!hasCallsignTrigger(transcript))
       return {}
     const turns = (typeof history === 'string' ? [{ id: 'history', text: history }] : history ?? [])
       .filter(turn => turn.id !== metadata.id)
@@ -88,10 +85,12 @@ export class LlmParser {
   }
 
   private thinkingParams(): Record<string, unknown> {
-    const enabled = this.options.enableThinking ?? false
+    const { enableThinking, thinkingBudget } = this.options
+    if (this.isDeepSeek)
+      return { thinking: { type: enableThinking ? 'enabled' : 'disabled' } }
     return {
-      ...(this.isDeepSeek ? { thinking: { type: enabled ? 'enabled' : 'disabled' } } : { enable_thinking: enabled }),
-      ...(this.options.thinkingBudget !== undefined && !this.isDeepSeek ? { thinking_budget: this.options.thinkingBudget } : {}),
+      ...(enableThinking !== undefined ? { enable_thinking: enableThinking } : {}),
+      ...(thinkingBudget !== undefined ? { thinking_budget: thinkingBudget } : {}),
     }
   }
 }

@@ -1,13 +1,13 @@
+import type { RepeaterEvent, SiteLayout } from '@iaxweb/contracts'
+import type { RepeaterInfo } from '@iaxweb/contracts/node'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import type { SiteLayout } from '../../../public/build/site-layout.js'
-import type { RepeaterEvent } from '../../../public/src/repeater-data.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
-import type { RepeaterInfo } from './repeater-directory.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import fastifyStatic from '@fastify/static'
-import { listRepeaters, renderRepeaterListData, renderRepeaterPageData, REPEATER_CALLSIGNS, REPEATER_PAGE_TITLE } from './repeater-directory.js'
+import { REPEATER_CALLSIGNS, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
+import { listRepeaters, renderRepeaterListData, renderRepeaterPageData } from '@iaxweb/contracts/node'
 
 interface StaticRoutesOptions {
   adminRoot: string

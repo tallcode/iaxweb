@@ -21,24 +21,6 @@ body {
   background: #0b1017;
 }
 
-.app-loading {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  width: 100%;
-  padding: 1.25rem;
-  color: #96a4b7;
-  font-size: 0.82rem;
-  background: var(--site-background);
-  place-items: center;
-}
-
-.map-shell.app-pending {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .map-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12rem;
@@ -191,8 +173,13 @@ body {
     }
   }
 
-  .page-nav {
+  &.has-snapshot .page-nav,
+  &:not(.has-snapshot) .header-legend {
     display: none;
+  }
+
+  &:not(.has-snapshot) .page-nav {
+    justify-self: end;
   }
 
   &.ai-spot-disabled {

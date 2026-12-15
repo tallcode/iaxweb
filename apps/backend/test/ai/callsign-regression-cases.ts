@@ -1,5 +1,5 @@
 import type { SpeakerMatch } from '@iaxweb/contracts'
-import type { TranscriptTurn } from '../../src/ai/callsign-evidence.js'
+import type { TranscriptTurn } from '../../src/ai/transcript-history.js'
 
 export interface CallsignRegressionCase {
   id: string

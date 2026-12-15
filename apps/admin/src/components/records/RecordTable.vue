@@ -44,7 +44,7 @@ const { records, isFiltered, highlightedRecordId, showContext, isAdministrator, 
           </td><td class="px-4 py-4">
             <SourceRepeater :value="record.sourceRepeaterName ?? record.sourceRepeaterId" />
           </td><td class="px-4 py-3">
-            <RecordCallsign v-bind="callsignProps(record, 'caller')" />
+            <RecordCallsign v-bind="callsignProps(record)" />
           </td><td class="px-4 py-3">
             <button v-if="record.hasAudio" class="inline-flex h-8 items-center rounded-md border border-slate-700 px-3 py-1.5 text-xs transition hover:bg-slate-700" @click="togglePlayback(record.id)">
               {{ playingRecordId === record.id ? '停止' : '播放' }}

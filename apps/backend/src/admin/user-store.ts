@@ -2,6 +2,8 @@ import type { AdminRole, AdminSession, UpdateUserInput } from '@iaxweb/contracts
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { MANAGED_USERNAME_HINT, managedUsernameSchema } from '@iaxweb/contracts'
+import { isMissingFile } from '../file-errors.js'
 import { createPasswordHash } from './password-hasher.js'
 import { UserManagementError } from './user-errors.js'
 
@@ -11,13 +13,13 @@ export type UserUpdate = UpdateUserInput
 export class UserStore {
   private readonly systemUsers: AdminUser[]
   private users: AdminUser[]
-  private readonly usersFile: string
+  private readonly managedUsersFile: string
 
-  constructor(usersFile: string, sessionsFile: string, private readonly onCredentialChange: (username: string) => void) {
-    this.systemUsers = parseUsers(readFileSync(usersFile, 'utf8'), true)
-    this.usersFile = join(dirname(sessionsFile), 'users.json')
+  constructor(systemUsersFile: string, sessionsFile: string, private readonly onCredentialChange: (username: string) => void) {
+    this.systemUsers = parseUsers(readFileSync(systemUsersFile, 'utf8'), true)
+    this.managedUsersFile = join(dirname(sessionsFile), 'users.json')
     try {
-      this.users = parseUsers(readFileSync(this.usersFile, 'utf8'), false)
+      this.users = parseUsers(readFileSync(this.managedUsersFile, 'utf8'), false)
     }
     catch (error) {
       if (!isMissingFile(error))
@@ -89,11 +91,11 @@ export class UserStore {
   }
 
   private persistUsers(users: AdminUser[]): void {
-    mkdirSync(dirname(this.usersFile), { recursive: true })
-    const temporaryFile = `${this.usersFile}.${randomBytes(6).toString('hex')}.tmp`
+    mkdirSync(dirname(this.managedUsersFile), { recursive: true })
+    const temporaryFile = `${this.managedUsersFile}.${randomBytes(6).toString('hex')}.tmp`
     try {
       writeFileSync(temporaryFile, `${JSON.stringify({ users }, undefined, 2)}\n`, { mode: 0o600 })
-      renameSync(temporaryFile, this.usersFile)
+      renameSync(temporaryFile, this.managedUsersFile)
     }
     catch (error) {
       rmSync(temporaryFile, { force: true })
@@ -103,10 +105,10 @@ export class UserStore {
 }
 
 function validateUsername(username: string): string {
-  const name = username.trim()
-  if (!name || name.length > 18)
-    throw new UserManagementError(400, '用户名长度应为 1–18 个字符')
-  return name
+  const parsed = managedUsernameSchema.safeParse(username)
+  if (!parsed.success)
+    throw new UserManagementError(400, MANAGED_USERNAME_HINT)
+  return parsed.data
 }
 
 function parseUsers(text: string, system: boolean): AdminUser[] {
@@ -127,8 +129,4 @@ function parseUsers(text: string, system: boolean): AdminUser[] {
   if (new Set(users.map(user => user.username)).size !== users.length)
     throw new Error('Usernames must be unique')
   return users
-}
-
-function isMissingFile(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }

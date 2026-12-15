@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { SPEAKER_MODEL_NAME } from './ai/speaker-model.mjs'
+import { SPEAKER_MODEL_NAME } from './ai/speaker/speaker-model.mjs'
 
 export interface AppConfig {
   allmon3: {

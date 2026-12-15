@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Geometry } from '../services/map-geometry'
+import { normalizeRepeaterName } from '@iaxweb/contracts'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, shallowReactive } from 'vue'
 import zhejiangUrl from '../../assets/zhejiang.geojson?url'
@@ -9,13 +10,12 @@ import { useMapInteraction } from '../composables/use-map-interaction'
 import { mapRepeaterMarkers } from '../services/map-county-status'
 import { geometryPath, MAP_HEIGHT, MAP_WIDTH, SIX_DIGIT_CELL_HEIGHT, SIX_DIGIT_LABEL_MIN_HEIGHT_PX, SIX_DIGIT_LATITUDE_STEP, SIX_DIGIT_LONGITUDE_STEP } from '../services/map-geometry'
 import { createGridLabels, createGridPaths, createVisibleSixDigitGridLabels } from '../services/map-grid'
-import { repeaterStateLabels } from '../services/status-presentation'
+import { repeaterStateLabels, statusConnectionMessages } from '../services/status-presentation'
 import { useStatusStore } from '../stores/status-store'
 
-const emit = defineEmits<{ pageReady: [] }>()
 const { countyShapes, mapLoadState, load } = useCountyMap(zhejiangUrl)
 const { canvasSize, renderedSize, isDragging, mapElement, viewport, canvasOffset, viewportViewBox, handleMapWheel, handlePointerDown, handlePointerMove, handlePointerEnd } = useMapInteraction()
-const { statusSnapshot } = storeToRefs(useStatusStore())
+const { connectionState, statusSnapshot } = storeToRefs(useStatusStore())
 const gridContext = computed(() => ({ size: canvasSize.value, offset: canvasOffset.value, viewport: viewport.value }))
 const showSixDigitGridLabels = computed(() => SIX_DIGIT_CELL_HEIGHT * renderedSize.value.height / (canvasSize.value.height / viewport.value.zoom) > SIX_DIGIT_LABEL_MIN_HEIGHT_PX)
 const visibleSixDigitGridLabels = computed(() => showSixDigitGridLabels.value ? createVisibleSixDigitGridLabels(gridContext.value) : [])
@@ -39,13 +39,10 @@ const visibleCoverage = computed(() => [...coverageLayers].flatMap(([key, layer]
 ))
 const coverageScale = computed(() => visibleCoverage.value[0]?.bands)
 
-onMounted(async () => {
-  await load()
-  emit('pageReady')
-})
+onMounted(load)
 
 function coverageTarget(name: string, fallbackKey = name): CoverageTarget {
-  const normalized = name.trim().toUpperCase()
+  const normalized = normalizeRepeaterName(name)
   const callsign = /^[A-Z0-9][\w-]{0,31}$/.test(normalized) ? normalized : undefined
   return { key: callsign ?? fallbackKey, name, callsign }
 }
@@ -133,7 +130,10 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
       <g class="county-boundaries" aria-hidden="true">
         <path v-for="county in countyShapes" :key="county.gb" class="county-boundary" :d="county.path" />
       </g>
-      <text v-if="mapLoadState === 'failed'" class="map-state" :x="MAP_WIDTH / 2" :y="MAP_HEIGHT / 2" text-anchor="middle">
+      <text v-if="mapLoadState === 'loading'" class="map-state" :x="MAP_WIDTH / 2" :y="MAP_HEIGHT / 2" text-anchor="middle">
+        正在加载地图…
+      </text>
+      <text v-else-if="mapLoadState === 'failed'" class="map-state" :x="MAP_WIDTH / 2" :y="MAP_HEIGHT / 2" text-anchor="middle">
         地图数据加载失败
       </text>
       <text v-else-if="mapLoadState === 'ready' && !countyShapes.length" class="map-state" :x="MAP_WIDTH / 2" :y="MAP_HEIGHT / 2" text-anchor="middle">
@@ -171,6 +171,9 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
           {{ button.name }}
         </button>
       </div>
+      <p v-if="connectionState !== 'ready'" role="status">
+        {{ statusConnectionMessages[connectionState] }}
+      </p>
       <div v-if="coverageScale" class="map-coverage-scale" aria-label="预测信号强度">
         <span>{{ coverageScale[0]?.dbm }} dBm</span>
         <div class="map-coverage-swatches" aria-hidden="true">

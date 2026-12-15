@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../ai/speaker-model.mjs'
-import { SPEAKER_MAX_AUDIO_MS } from '../../ai/speaker-resources.js'
+import { NO_CALLSIGN } from '@iaxweb/contracts'
+import { SPEAKER_DIMENSIONS, SPEAKER_VERSION } from '../../ai/speaker/speaker-model.mjs'
+import { SPEAKER_MAX_AUDIO_MS } from '../../ai/speaker/speaker-resources.js'
 
 const EMBEDDING_CONSTRAINT = `speaker_embedding_${SPEAKER_DIMENSIONS}_float32`
 
@@ -30,22 +31,47 @@ const SCHEMA = `
     created_at        TEXT NOT NULL
                       DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
-
-  CREATE VIEW IF NOT EXISTS ai_segments_effective AS
-  SELECT
-    *,
-    COALESCE(manual_callsign, callsign) AS effective_callsign
-  FROM ai_segments;
 `
+
+// Trim ASCII whitespace, non-breaking spaces and full-width spaces in legacy
+// rows. Only a manual N0CALL explicitly suppresses an automatic result.
+const CALLSIGN_WHITESPACE = 'CHAR(9, 10, 11, 12, 13, 32, 160, 12288)'
+const AUTOMATIC_CALLSIGN = `NULLIF(NULLIF(UPPER(TRIM(callsign, ${CALLSIGN_WHITESPACE})), ''), '${NO_CALLSIGN}')`
+const MANUAL_CALLSIGN = `NULLIF(UPPER(TRIM(manual_callsign, ${CALLSIGN_WHITESPACE})), '')`
+// SQLite matches a partial index by expression. Use the same predicate in
+// record queries, since a view alias alone can force a full history scan.
+export const EDITED_RECORD_CONDITION = `manual_recognition IS NOT NULL OR ${MANUAL_CALLSIGN} IS NOT NULL OR callee_callsign IS NOT NULL`
+const EFFECTIVE_CALLSIGN = `COALESCE(${MANUAL_CALLSIGN}, ${AUTOMATIC_CALLSIGN})`
+
+// Upgrade only the derived view and its matching expression index, inside
+// the repository's initialization transaction. Raw evidence stays unchanged.
+function initializeEffectiveCallsigns(database: DatabaseSync): void {
+  const columns = database.prepare('PRAGMA table_info(ai_segments_effective)').all().map(row => row.name)
+  if (columns.includes('normalized_manual_callsign'))
+    return
+  const legacyRisk = columns.includes('effective_risk_level')
+    ? ', COALESCE(manual_risk_level, risk_level) AS effective_risk_level'
+    : ''
+  database.exec(`
+    DROP VIEW IF EXISTS ai_segments_effective;
+    DROP INDEX IF EXISTS ai_segments_effective_callsign_order;
+    DROP INDEX IF EXISTS ai_segments_edited_order;
+    CREATE VIEW ai_segments_effective AS
+      SELECT *, ${EFFECTIVE_CALLSIGN} AS effective_callsign${legacyRisk},
+        ${AUTOMATIC_CALLSIGN} AS normalized_callsign,
+        ${MANUAL_CALLSIGN} AS normalized_manual_callsign
+      FROM ai_segments;
+  `)
+}
 
 const INDEXES = `
   CREATE INDEX IF NOT EXISTS ai_segments_capture_order
     ON ai_segments (captured_at DESC, id DESC);
   CREATE INDEX IF NOT EXISTS ai_segments_effective_callsign_order
-    ON ai_segments (COALESCE(manual_callsign, callsign) COLLATE NOCASE, captured_at DESC, id DESC);
+    ON ai_segments (${EFFECTIVE_CALLSIGN} COLLATE NOCASE, captured_at DESC, id DESC);
   CREATE INDEX IF NOT EXISTS ai_segments_edited_order
     ON ai_segments (captured_at DESC, id DESC)
-    WHERE manual_recognition IS NOT NULL OR manual_callsign IS NOT NULL OR callee_callsign IS NOT NULL;
+    WHERE ${EDITED_RECORD_CONDITION};
   CREATE INDEX IF NOT EXISTS ai_segments_reviewed_order
     ON ai_segments (captured_at DESC, id DESC) WHERE reviewed = 1;
 `
@@ -63,6 +89,7 @@ export function initializeRecordSchema(database: DatabaseSync): void {
     database.exec('ALTER TABLE ai_segments ADD COLUMN signaling TEXT')
   if (!columns.has('source_repeater_id'))
     database.exec('ALTER TABLE ai_segments ADD COLUMN source_repeater_id TEXT')
+  initializeEffectiveCallsigns(database)
   database.exec(INDEXES)
   database.exec(`
     CREATE TABLE IF NOT EXISTS ai_segment_embeddings (

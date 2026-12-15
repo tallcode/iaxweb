@@ -1,5 +1,5 @@
 import type { JsonValue, NodeDefinition, NodeDefinitions, NodeStatus, NodeStatusFields, PublicConnectionStatus, PublicNodeStatus, PublicStatusSnapshot, StatusSnapshot } from './types.js'
-import { isRecord } from './definitions.js'
+import { isRecord } from '@iaxweb/contracts/node'
 
 const volatileFields = new Set(['CTIME', 'RELOADTIME', 'SSK', 'SSU', 'UPTIME'])
 

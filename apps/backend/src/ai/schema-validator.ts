@@ -2,6 +2,7 @@ import type { AnySchema } from 'ajv'
 import { Ajv } from 'ajv'
 import addFormats from 'ajv-formats'
 import { Ajv2020 } from 'ajv/dist/2020.js'
+import { errorMessage } from '../logging.js'
 
 // Compile once per loaded configuration. Ajv validates all supported keywords;
 // unknown keywords and unresolved references fail during configuration loading.
@@ -27,6 +28,6 @@ export function validateAgainstSchema(value: unknown, schema: unknown): string |
     return compileSchema(schema as Record<string, unknown>)(value)
   }
   catch (error) {
-    return `Invalid JSON Schema: ${error instanceof Error ? error.message : String(error)}`
+    return `Invalid JSON Schema: ${errorMessage(error)}`
   }
 }

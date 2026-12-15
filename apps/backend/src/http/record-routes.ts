@@ -1,12 +1,13 @@
 import type { AdminRecordPage } from '@iaxweb/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { AdminAuth } from '../admin/auth.js'
-import type { SpeakerReferenceService } from '../ai/speaker-references.js'
+import type { SpeakerReferenceService } from '../ai/speaker/speaker-references.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
 import type { RecordListRepository } from '../records/ports.js'
-import type { SpotStore } from '../spots/spot-store.js'
+import type { SpotRelay } from '../spots/spot-relay.js'
 import { performance } from 'node:perf_hooks'
 import { manualCallsignSchema, manualRecognitionSchema, RECORD_CALLSIGN_FILTER_PATTERN, reviewSchema } from '@iaxweb/contracts'
+import { isMissingFile } from '../file-errors.js'
 import { RecordingStore } from '../records/recording-store.js'
 import { RecordReviewError, RecordReviewService } from '../records/review-service.js'
 
@@ -19,7 +20,7 @@ interface RecordRoutesOptions {
   recordRepository: RecordListRepository
   speakerReferences?: Pick<SpeakerReferenceService, 'recognizeRecord'>
   recordingsDirectory: string
-  spotStore?: Pick<SpotStore, 'publishReview'>
+  spotRelay?: Pick<SpotRelay, 'publishReview'>
   requireAuthentication: Guard
   requireEditor: Guard
   requireAdministrator: Guard
@@ -28,7 +29,7 @@ interface RecordRoutesOptions {
 export async function registerRecordRoutes(app: FastifyInstance, options: RecordRoutesOptions): Promise<void> {
   const { nodeDefinitions, recordRepository, requireAuthentication, requireEditor, requireAdministrator } = options
   const recordings = new RecordingStore(options.recordingsDirectory)
-  const reviews = new RecordReviewService(recordRepository, recordings, options.spotStore)
+  const reviews = new RecordReviewService(recordRepository, recordings, options.spotRelay)
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof RecordReviewError)
       return reply.code(error.statusCode).send({ message: error.message })
@@ -38,25 +39,21 @@ export async function registerRecordRoutes(app: FastifyInstance, options: Record
   })
 
   app.get<{ Querystring: RecordQuery }>('/records', { preHandler: requireAuthentication }, async (request, reply) => {
-    const page = parsePage(request.query.page, 1)
-    const pageSize = parsePage(request.query.pageSize, 50)
     const recordId = request.query.recordId
     if (recordId !== undefined && (typeof recordId !== 'string' || !recordId.trim() || recordId.length > 128))
       return reply.code(400).send('Invalid record ID')
+    const page = recordId === undefined ? parsePage(request.query.page, 1) : 1
+    const pageSize = parsePage(request.query.pageSize, 50)
+    if (!page || !pageSize || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize))
+      return reply.code(400).send('Invalid pagination')
     const filter = request.query.callsign
     const callsign = typeof filter === 'string' ? filter.trim().toUpperCase() : undefined
     if (recordId === undefined && filter !== undefined && (callsign === undefined || !RECORD_CALLSIGN_FILTER_PATTERN.test(callsign)))
       return reply.code(400).send('Invalid callsign')
-    let result
     const queryStarted = performance.now()
-    try {
-      result = recordId === undefined
-        ? recordRepository.list(page, pageSize, callsign, request.query.editedOnly === 'true', request.query.reviewedOnly === 'true')
-        : recordRepository.listContaining(recordId, pageSize)
-    }
-    catch {
-      return reply.code(400).send('Invalid pagination')
-    }
+    const result = recordId === undefined
+      ? recordRepository.list(page, pageSize, callsign, request.query.editedOnly === 'true', request.query.reviewedOnly === 'true')
+      : recordRepository.listContaining(recordId, pageSize)
     if (!result)
       return reply.code(404).send({ message: '记录已不存在，请刷新列表。' })
     const queryDuration = performance.now() - queryStarted
@@ -128,19 +125,24 @@ export async function registerRecordRoutes(app: FastifyInstance, options: Record
 
   app.get<{ Params: RecordParams }>('/records/:id/audio', { preHandler: requireAuthentication }, async (request, reply) => {
     const record = reviews.find(request.params.id)
+    let wav: Uint8Array
     try {
-      const wav = await recordings.read(record.id, record.capturedAt)
-      return reply.headers({ 'cache-control': 'private, no-store', 'content-type': 'audio/wav' }).send(wav)
+      wav = await recordings.read(record.id, record.capturedAt)
     }
-    catch {
-      return reply.code(404).send('Recording not found')
+    catch (error) {
+      if (isMissingFile(error))
+        return reply.code(404).send('Recording not found')
+      throw error
     }
+    return reply.headers({ 'cache-control': 'private, no-store', 'content-type': 'audio/wav' }).send(wav)
   })
 }
 
-function parsePage(value: string | undefined, fallback: number): number {
+function parsePage(value: string | undefined, fallback: number): number | undefined {
   if (value === undefined)
     return fallback
+  if (typeof value !== 'string' || !/^\d+$/.test(value))
+    return undefined
   const parsed = Number(value)
-  return Number.isInteger(parsed) ? parsed : Number.NaN
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }

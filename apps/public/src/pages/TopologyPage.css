@@ -22,11 +22,24 @@
   height: 100%;
 }
 
-.empty-state {
+.topology-status {
   position: absolute;
   top: 50%;
   left: 50%;
   margin: 0;
   color: #96a4b7;
+  white-space: nowrap;
+  pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+.topology-status.has-nodes {
+  top: auto;
+  bottom: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  color: #dfe9f3;
+  background: rgb(16 24 35 / 94%);
+  font-size: 0.75rem;
+  transform: translateX(-50%);
 }

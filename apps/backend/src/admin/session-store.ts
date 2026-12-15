@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isMissingFile } from '../file-errors.js'
 
 interface StoredSession { expiresAt: string, tokenHash: string, username: string }
 interface SessionFile { sessions: StoredSession[] }
@@ -105,9 +106,4 @@ function parseSessionFile(text: string): SessionFile {
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
-}
-
-function isMissingFile(error: unknown): boolean {
-  return typeof error === 'object' && error !== null
-    && 'code' in error && (error as { code?: unknown }).code === 'ENOENT'
 }

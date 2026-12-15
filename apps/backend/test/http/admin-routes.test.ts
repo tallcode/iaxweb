@@ -1,5 +1,5 @@
 import type { AdminRecordPage } from '@iaxweb/contracts'
-import type { SegmentRecord } from '../../src/ai/segment-store.js'
+import type { RecognitionRecord } from '../../src/records/types.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,7 +37,7 @@ test('admin routes use hardened Fastify cookies and tolerate malformed cookies',
     recordingsDirectory: directory,
     recordRepository: repository,
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
-    spotStore: { publishReview() {} },
+    spotRelay: { publishReview() {} },
   })
 
   for (let attempt = 0; attempt < 11; attempt++) {
@@ -78,11 +78,10 @@ test('admin routes use hardened Fastify cookies and tolerate malformed cookies',
   assert.equal(session.statusCode, 200)
   assert.deepEqual(session.json(), { role: 'admin', username: 'admin', system: true })
 
-  const segment: SegmentRecord = {
+  const segment: RecognitionRecord = {
     callsign: 'BG5AAA',
     durationMs: 1_000,
     id: 'matching-segment',
-    payloads: [],
     recognition: '这里是 BG5AAA',
     sourceRepeaterId: '1901',
     timestamp: '2026-08-14T12:00:00.000Z',
@@ -241,7 +240,11 @@ test('admin routes use hardened Fastify cookies and tolerate malformed cookies',
   assert.equal((await app.inject({ headers, method: 'DELETE', url: deleteUrl })).statusCode, 404)
 
   repository.insert('1900', deletable)
+  assert.equal((await app.inject({ headers, url: `${deleteUrl}/audio` })).statusCode, 404)
   mkdirSync(wav)
+  const unreadable = await app.inject({ headers, url: `${deleteUrl}/audio` })
+  assert.equal(unreadable.statusCode, 500)
+  assert.deepEqual(unreadable.json(), { message: '记录操作失败，请稍后重试' })
   assert.equal((await app.inject({ headers, method: 'DELETE', url: deleteUrl })).statusCode, 500)
   assert.ok(repository.find(deletable.id))
   assert.equal(existsSync(wav), true)
@@ -305,6 +308,26 @@ test('authenticated readers can locate an unfiltered record page by ID', async (
     assert.equal((await app.inject({ headers, url: `/api/admin/records?${query}` })).statusCode, 400, query)
   }
   assert.equal((await app.inject({ url: '/api/admin/records?recordId=same-m' })).statusCode, 401)
+
+  await context.test('distinguishes invalid pagination from storage failures', async (t) => {
+    const fail = () => {
+      throw new Error('Private database details')
+    }
+    const list = t.mock.method(repository, 'list', fail)
+    const locate = t.mock.method(repository, 'listContaining', fail)
+    for (const query of ['page=0', 'page=-1', 'page=1.5', 'page=1&page=2', 'page=9007199254740991', 'pageSize=', 'pageSize=101', 'recordId=missing&pageSize=0']) {
+      const response = await app.inject({ headers, url: `/api/admin/records?${query}` })
+      assert.equal(response.statusCode, 400, query)
+      assert.equal(response.body, 'Invalid pagination')
+    }
+    assert.equal(list.mock.callCount(), 0)
+    assert.equal(locate.mock.callCount(), 0)
+    for (const query of ['page=1', 'recordId=same-m']) {
+      const response = await app.inject({ headers, url: `/api/admin/records?${query}` })
+      assert.equal(response.statusCode, 500)
+      assert.deepEqual(response.json(), { message: '记录操作失败，请稍后重试' })
+    }
+  })
 })
 
 test('admin routes report disabled persistence without parsing a request body', async (context) => {
@@ -317,7 +340,7 @@ test('admin routes report disabled persistence without parsing a request body', 
     recordingsDirectory: '.',
     recordRepository: undefined,
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
-    spotStore: { publishReview() {} },
+    spotRelay: { publishReview() {} },
   })
 
   const response = await app.inject({ method: 'POST', url: '/login' })
@@ -420,14 +443,13 @@ test('editors can edit fields but only administrators can annotate or delete', a
   const auth = new AdminAuth(usersFile, join(directory, 'sessions.json'))
   const repository = new RecordRepository(':memory:')
   context.after(() => repository.close())
-  const segment: SegmentRecord = {
+  const segment: RecognitionRecord = {
     id: 'a1b2c3d4-e5f6-7890-abcd-ef0123456789',
     callsign: 'BG5AAA',
     durationMs: 1000,
     voicedMs: 900,
     recognition: '这里是 BG5AAA',
     timestamp: '2026-11-16T00:30:00.000Z',
-    payloads: [],
   }
   repository.insert('1900', segment)
   repository.updateAutomaticCallsign(segment)
@@ -442,7 +464,7 @@ test('editors can edit fields but only administrators can annotate or delete', a
     recordRepository: repository,
     recordingsDirectory: directory,
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
-    spotStore: { publishReview() {} },
+    spotRelay: { publishReview() {} },
   })
   for (const username of ['editor', 'viewer', 'legacy', 'empty-role']) {
     const token = await auth.login(username, 'secret')

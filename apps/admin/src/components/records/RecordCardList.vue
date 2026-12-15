@@ -37,7 +37,7 @@ const { records, isFiltered, highlightedRecordId, showContext, isAdministrator, 
           <span class="shrink-0 self-start text-xs leading-8 text-slate-500">来源</span><SourceRepeater :value="record.sourceRepeaterName ?? record.sourceRepeaterId" />
         </div>
         <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <span class="shrink-0 self-start text-xs leading-8 text-slate-500">主叫</span><RecordCallsign v-bind="callsignProps(record, 'caller')" />
+          <span class="shrink-0 self-start text-xs leading-8 text-slate-500">主叫</span><RecordCallsign v-bind="callsignProps(record)" />
         </div>
       </div>
     </article>

@@ -10,7 +10,8 @@ enableAutoUnmount(afterEach)
 const replace = vi.fn()
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ replace }),
+  useRoute: () => ({ meta: { title: '记录管理' } }),
+  useRouter: () => ({ replace, options: { routes: [] } }),
   RouterLink: 'a',
 }))
 

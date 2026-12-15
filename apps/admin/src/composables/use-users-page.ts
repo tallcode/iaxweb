@@ -1,10 +1,11 @@
 import type { AdminRole, AdminSession } from '@iaxweb/contracts'
+import { MANAGED_USERNAME_HINT, managedUsernameSchema } from '@iaxweb/contracts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { adminSession as currentUser } from '../admin-session'
 import { ApiError, apiErrorMessage } from '../api/client'
-import { sessionApi } from '../api/session'
 import { usersApi } from '../api/users'
+import { useAdminLogout } from './use-admin-logout'
 
 export interface UserDraft {
   username: string
@@ -19,10 +20,15 @@ export function useUsersPage() {
   const status = ref('')
   const loading = ref(false)
   const saving = ref(false)
-  const loggingOut = ref(false)
   const editorError = ref('')
   const deleteError = ref('')
   let request: AbortController | undefined
+  const { loggingOut, logout } = useAdminLogout({
+    canLogout: () => !saving.value,
+    beforeLogout: () => request?.abort(),
+    onLoggedOut: () => users.value = [],
+    onError: message => status.value = message,
+  })
 
   const filteredUsers = computed(() => {
     const keyword = search.value.trim().toLocaleLowerCase()
@@ -69,43 +75,34 @@ export function useUsersPage() {
     }
   }
 
-  async function logout(): Promise<void> {
-    if (loggingOut.value || saving.value)
-      return
-    loggingOut.value = true
-    request?.abort()
-    try {
-      await sessionApi.logout()
-      users.value = []
-      currentUser.value = null
-      await router.replace('/')
-    }
-    catch (error) {
-      status.value = apiErrorMessage(error, '注销失败，请重试')
-    }
-    finally {
-      loggingOut.value = false
-    }
-  }
-
   async function saveUser(originalName: string | null, draft: UserDraft, close: () => void): Promise<void> {
     if (saving.value)
       return
+    const username = draft.username.trim()
+    if (username !== originalName && !managedUsernameSchema.safeParse(username).success) {
+      editorError.value = MANAGED_USERNAME_HINT
+      return
+    }
     saving.value = true
     editorError.value = ''
     const isCurrentUser = originalName !== null && originalName === currentUser.value?.username
-    const body = { username: draft.username.trim(), role: draft.role, ...(draft.password ? { password: draft.password } : {}) }
     try {
-      if (originalName === null)
-        await usersApi.create({ ...body, password: draft.password })
-      else
-        await usersApi.update(originalName, body)
-      if (isCurrentUser && (body.username !== originalName || body.password)) {
+      if (originalName === null) {
+        await usersApi.create({ ...draft, username })
+      }
+      else {
+        await usersApi.update(originalName, {
+          role: draft.role,
+          ...(username !== originalName ? { username } : {}),
+          ...(draft.password ? { password: draft.password } : {}),
+        })
+      }
+      if (isCurrentUser && (username !== originalName || draft.password)) {
         close()
         await router.replace('/')
         return
       }
-      if (isCurrentUser && body.role !== 'admin') {
+      if (isCurrentUser && draft.role !== 'admin') {
         close()
         await router.replace('/records')
         return

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkLegacySpeakerQuality, checkSpeakerQuality } from '../../src/ai/speaker-quality.mjs'
+import { checkLegacySpeakerQuality, checkSpeakerQuality } from '../../src/ai/quality/speaker-quality.mjs'
 
 test('invalid and silent audio cannot pass the speaker quality gate', () => {
   assert.deepEqual(checkSpeakerQuality(new Float32Array(8000)), { accepted: false, reason: 'insufficient_audio' })

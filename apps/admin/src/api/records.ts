@@ -39,9 +39,6 @@ export const recordsApi = {
   updateCallsign(id: string, callsign: string | null) {
     return update(id, 'manual-callsign', parseInput(manualCallsignSchema, { callsign }, CALLSIGN_HINT))
   },
-  updateCalleeCallsign(id: string, callsign: string | null) {
-    return update(id, 'manual-callee-callsign', parseInput(manualCallsignSchema, { callsign }, CALLSIGN_HINT))
-  },
   setReviewed(id: string, reviewed: boolean) {
     return update(id, 'manual-review', parseInput(reviewSchema, { reviewed }, '标注状态无效'))
   },

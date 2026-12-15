@@ -5,7 +5,11 @@
   "private": true,
   "license": "GPL-2.0-or-later",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./node": {
+      "types": "./src/node/index.ts",
+      "node": "./src/node/index.ts"
+    }
   },
   "types": "./src/index.ts",
   "scripts": {

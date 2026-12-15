@@ -1,4 +1,4 @@
-import type { CallsignExtraction } from '../../src/ai/callsign-extraction.js'
+import type { CallsignExtraction } from '../../src/ai/callsign/callsign-extraction.js'
 import type { LlmParserOptions } from '../../src/ai/llm-parser.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { LlmParser, validateAgainstSchema } from '../../src/ai/llm-parser.js'
+import { loadAiConfig } from '../../src/config.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'iaxweb-extraction-'))
 const promptFile = join(dir, 'prompt.txt')
@@ -118,6 +119,51 @@ test('filters invalid spelling candidates without losing valid evidence', async 
   assert.equal(parsed?.callsign, 'BD5XXX')
   assert.equal(parsed?.extraction?.spelledCallsigns.some(item => item.callsign === 'BG5FGBR'), false)
   assert.equal(parsed?.prepared?.input.spellings.some(item => item.callsign === 'BG5BUT'), false)
+})
+
+test('a permissive schema warns once and blank evidence cannot become a self report or enable feature substitution', async (context) => {
+  const own = mkdtempSync(join(tmpdir(), 'iaxweb-llm-blank-'))
+  context.after(() => rmSync(own, { recursive: true, force: true }))
+  const custom = structuredClone(schema)
+  delete custom.properties.selfCallsigns.items.properties.quote.minLength
+  custom.properties.selfCallsigns.items.properties.identityEvidence.minLength = 0
+  delete custom.properties.spelledCallsigns.items.properties.quote.minLength
+  const path = join(own, 'schema.json')
+  writeFileSync(path, JSON.stringify(custom))
+  const warnings: string[] = []
+  context.mock.method(console, 'warn', (message: string) => warnings.push(message))
+  let reply = extraction
+  const { parser } = makeParser(() => completion(JSON.stringify(reply)), { schemaFile: path })
+  assert.match(warnings[0]!, /selfCallsigns\.quote.*selfCallsigns\.identityEvidence.*spelledCallsigns\.quote/)
+  for (const blank of ['', ' ', '\t\u3000']) {
+    for (const field of ['quote', 'identityEvidence'] as const) {
+      reply = {
+        selfCallsigns: [{ ...extraction.selfCallsigns[0]!, [field]: blank }],
+        spelledCallsigns: [...extraction.spelledCallsigns, { ...extraction.spelledCallsigns[0]!, quote: blank, callsign: null, confidence: 'low' }],
+      }
+      const result = await parser.parse(TEXT)
+      assert.equal(result?.callsign, undefined)
+      assert.equal(result?.prepared?.hadSelf, true)
+      assert.deepEqual(result?.extraction?.selfCallsigns, [])
+      assert.deepEqual(result?.extraction?.spelledCallsigns, extraction.spelledCallsigns)
+      assert.equal(parser.resolve(result!, [{ callsign: 'BD5XXX', confidence: 'high' }]), undefined)
+    }
+  }
+  reply = extraction
+  assert.equal((await parser.parse(TEXT))?.callsign, 'BD5XXX')
+  assert.equal(warnings.length, 1)
+})
+
+test('repeated spelling quotes are redundant only when every introduction also has a compact report', async () => {
+  const value = { ...extraction, selfCallsigns: [...compact('BD5XXX').selfCallsigns, ...extraction.selfCallsigns] }
+  const { parser } = makeParser(JSON.stringify(value))
+  const first = `这里是 BD5XXX，${SPELLING}。`
+  const shared = await parser.parse(first + SPELLING)
+  assert.deepEqual(shared?.extraction?.selfCallsigns, compact('BD5XXX').selfCallsigns)
+  assert.equal(shared?.prepared?.input.spellings[0]?.spans.length, 2)
+  const separate = await parser.parse(first + TEXT)
+  assert.deepEqual(separate?.extraction?.selfCallsigns, value.selfCallsigns)
+  assert.equal(separate?.prepared?.input.spellings[0]?.spans.length, 2)
 })
 
 test('rejects malformed model structure and extra conclusion fields', async () => {
@@ -290,15 +336,31 @@ test('handles fences, malformed replies and transport retries without semantic r
   assert.equal(retried.calls.length, 2)
 })
 
-test('sends configurable provider-specific thinking settings with thinking disabled by default', async () => {
-  const qwen = makeParser(JSON.stringify(extraction), { baseUrl: 'https://llm.example/v1', enableThinking: true, thinkingBudget: 1024 })
-  await qwen.parser.parse(TEXT)
-  assert.equal(qwen.calls[0]!.body.enable_thinking, true)
-  assert.equal(qwen.calls[0]!.body.thinking_budget, 1024)
-  const deepseek = makeParser(JSON.stringify(extraction), { thinkingBudget: 1024 })
-  await deepseek.parser.parse(TEXT)
-  assert.deepEqual(deepseek.calls[0]!.body.thinking, { type: 'disabled' })
-  assert.equal(deepseek.calls[0]!.body.thinking_budget, undefined)
+test('preserves provider defaults and distinguishes omitted thinking settings from explicit false', async () => {
+  async function request(env: NodeJS.ProcessEnv) {
+    const { llm } = loadAiConfig(env)
+    const { parser, calls } = makeParser(JSON.stringify(extraction), { ...llm, promptFile, schemaFile })
+    await parser.parse(TEXT)
+    return calls[0]!.body
+  }
+
+  for (const enabled of [undefined, false, true]) {
+    const settings = enabled === undefined ? {} : { AI_LLM_ENABLE_THINKING: String(enabled) }
+    const compatible = await request({ ...settings, AI_LLM_BASE_URL: 'https://llm.example/v1', AI_LLM_MODEL: 'other-model' })
+    assert.equal(Object.hasOwn(compatible, 'enable_thinking'), enabled !== undefined)
+    assert.equal(compatible.enable_thinking, enabled)
+    assert.equal(compatible.thinking, undefined)
+    assert.equal(compatible.thinking_budget, undefined)
+
+    const qwen = await request({ ...settings, AI_LLM_THINKING_BUDGET: '1024' })
+    assert.equal(qwen.enable_thinking, enabled ?? false)
+    assert.equal(qwen.thinking_budget, 1024)
+
+    const deepseek = await request({ ...settings, AI_LLM_BASE_URL: 'https://api.deepseek.com', AI_LLM_MODEL: 'deepseek-flash', AI_LLM_THINKING_BUDGET: '1024' })
+    assert.deepEqual(deepseek.thinking, { type: enabled ? 'enabled' : 'disabled' })
+    assert.equal(deepseek.enable_thinking, undefined)
+    assert.equal(deepseek.thinking_budget, undefined)
+  }
 })
 
 test('schema contains only the two evidence arrays and no model-provided conclusion', () => {

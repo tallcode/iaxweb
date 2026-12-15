@@ -1,11 +1,11 @@
 import type { RadioSignal, SpeakerMatch } from '@iaxweb/contracts'
-import type { CallsignExtraction } from '../../src/ai/callsign-extraction.js'
-import type { Input } from '../../src/ai/callsign-policy.js'
+import type { CallsignExtraction } from '../../src/ai/callsign/callsign-extraction.js'
+import type { Input } from '../../src/ai/callsign/callsign-policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { prepareCallsignExtraction, resolveCallsign } from '../../src/ai/callsign-extraction.js'
-import { decide } from '../../src/ai/callsign-policy.js'
+import { prepareCallsignExtraction, resolveCallsign } from '../../src/ai/callsign/callsign-extraction.js'
+import { decide } from '../../src/ai/callsign/callsign-policy.js'
 
 const schema = JSON.parse(readFileSync(new URL('../../../../examples/ai/schema.json', import.meta.url), 'utf8')) as Record<string, unknown>
 const A = 'BG5GZX'
@@ -36,6 +36,78 @@ test('a feature may correct a medium compact self and returns the reference call
   assert.equal(result.algorithm, 'stage1_text')
 })
 
+test('normalizes mixed digits and spaced letters in a compact self report', () => {
+  for (const [quote, callsign] of [['BG两GJJ', 'BG2GJJ'], ['B G 五 G J J', 'BG5GJJ']] as const) {
+    const raw = { selfCallsigns: [{ ...compact(callsign), quote }], spelledCallsigns: [] }
+    const turn = { id: 'current', text: `这里是 ${quote}` }
+    assert.equal(resolve(raw, [feature(callsign)], [], turn).callsign, callsign)
+  }
+})
+
+test('a compact self must not be cut out of a longer alphanumeric string', () => {
+  for (const [quote, source] of [
+    ['BG5GZ', 'BG5GZX'],
+    [A, `${A}Y`],
+    [A, `x${A}`],
+    [A, `${A}１`],
+    [A, `Ｂ${A}`],
+    ['GZX', A],
+    ['5GZX', A],
+  ] as const) {
+    const raw = { selfCallsigns: [compact(quote)], spelledCallsigns: [spelled()] }
+    const turn = { id: 'current', text: `这里是 ${source}。` }
+    const result = resolve(raw, [feature()], [tail()], turn)
+    assert.equal(result.decision.reason, 'invalid_self_not_missing', source)
+    assert.equal(result.callsign, undefined, source)
+  }
+})
+
+test('separators and surrounding Chinese text preserve standalone compact reports', () => {
+  for (const [quote, source] of [
+    [A, `这里是${A}收到`],
+    [A, `这里是，${A}。`],
+    [A, `这里是 ${A}`],
+    [`，${A}，`, `这里是 CQ，${A}，B`],
+    ['BＧ５ＧＺＸ', '这里是 BＧ５ＧＺＸ。'],
+    ['GZX', '这里是 GZX，B。'],
+  ] as const) {
+    const callsign = quote === 'GZX' ? quote : A
+    const raw = { selfCallsigns: [{ ...compact(callsign), quote }], spelledCallsigns: [spelled()] }
+    assert.equal(resolve(raw, [], [], { id: 'current', text: source }).callsign, A, source)
+  }
+})
+
+test('each occurrence must have a valid boundary before it can support a self-introduction', () => {
+  const raw = { selfCallsigns: [compact()], spelledCallsigns: [spelled()] }
+  const turn = { id: 'current', text: `${A}，这里是 ${A}Y。` }
+  assert.equal(resolve(raw, [], [], turn).callsign, undefined)
+
+  const repeated = { id: 'current', text: `这里是 ${A}Y，重复 ${A}。` }
+  const prepared = prepareCallsignExtraction(raw, repeated, history, schema)
+  assert.ok(prepared)
+  const start = repeated.text.lastIndexOf(A)
+  assert.deepEqual(prepared.input.selves[0]?.spans, [{ sourceId: repeated.id, start, end: start + A.length }])
+  assert.equal(resolveCallsign(prepared).callsign, A)
+})
+
+test('a truncated occurrence cannot suppress an independent spelled introduction', () => {
+  const raw: CallsignExtraction = {
+    selfCallsigns: [compact(), { identityEvidence: '这里是', quote: otherWords, type: 'spelling', callsign: B, confidence: 'high' }],
+    spelledCallsigns: [spelled(B, 'high', 'current')],
+  }
+  const turn = { id: 'current', text: `这里是 ${A}。这里是 ${A}Y，${otherWords}。` }
+  const result = resolve(raw, [], [], turn)
+  assert.equal(result.decision.reason, 'unique_high_spelled_self')
+  assert.equal(result.callsign, B)
+})
+
+test('a transposed suffix exceeds the one-edit limit for compact self correction', () => {
+  const raw = { selfCallsigns: [compact('BG5FVT')], spelledCallsigns: [] }
+  const turn = { id: 'current', text: '这里是 BG5FVT' }
+  assert.equal(resolve(raw, [feature('BG5FTV')], [], turn).callsign, undefined)
+  assert.equal(resolve(raw, [feature('BG5FBT')], [], turn).callsign, 'BG5FBT')
+})
+
 test('feature substitution for a truly missing self is stage 2', () => {
   const result = resolve({ selfCallsigns: [], spelledCallsigns: [] }, [feature()], [tail(`${A}-7/P`, 'APRS')])
   assert.equal(result.callsign, A)
@@ -64,6 +136,52 @@ test('an invalid existing self must not become a missing-self feature fallback',
 test('unsupported identity provenance cannot be replaced by a feature', () => {
   const result = resolve({ selfCallsigns: [compact()], spelledCallsigns: [] }, [feature()], [tail()], { id: 'current', text: `${A}，请你再说一遍。` })
   assert.equal(result.callsign, undefined)
+})
+
+test('a later self-introduction cannot anchor a callee or a copied spelling', () => {
+  const quote = 'Bravo Golf Five Alpha Tango Victor'
+  const callsign = 'BG5ATV'
+  const raw: CallsignExtraction = {
+    selfCallsigns: [{ identityEvidence: '这里是', quote, type: 'spelling', callsign, confidence: 'high' }],
+    spelledCallsigns: [{ sourceId: 'current', quote, correctedSpelling: quote, callsign, confidence: 'high' }],
+  }
+  for (const text of [`${quote}，这里是 BG5TOX`, `我抄收您的呼号是 ${quote}，是否正确？`]) {
+    const result = resolve(raw, [feature(callsign)], [tail(callsign)], { id: 'current', text })
+    assert.deepEqual(result.decision.selected.spelling, [callsign])
+    assert.equal(result.decision.reason, 'invalid_self_not_missing')
+    assert.equal(result.callsign, undefined)
+  }
+})
+
+test('a reported spelling alone cannot identify the current speaker', () => {
+  const raw = { selfCallsigns: [], spelledCallsigns: [spelled(A, 'high', 'current')] }
+  const turn = { id: 'current', text: `我听到他说“这里是 ${words}”` }
+  const result = resolve(raw, [], [], turn)
+  assert.deepEqual(result.decision.selected.spelling, [A])
+  assert.equal(result.callsign, undefined)
+})
+
+test('adjacent chunks cannot provide a verbatim quote missing from both source turns', () => {
+  const previous = { id: 'previous', text: '这里是 Bravo Golf Five', transmissionId: 'tx', partIndex: 0 }
+  const turn = { id: 'current', text: 'Golf Zulu X-ray，BG5GZX', transmissionId: 'tx', partIndex: 1 }
+  for (const sourceId of [previous.id, turn.id]) {
+    const raw = { selfCallsigns: [], spelledCallsigns: [spelled(A, 'high', sourceId)] }
+    const prepared = prepareCallsignExtraction(raw, turn, [previous], schema)
+    assert.ok(prepared)
+    assert.deepEqual(prepared.input.spellings, [])
+    assert.equal(resolveCallsign(prepared, [feature()]).callsign, undefined)
+  }
+})
+
+test('a complete two-letter suffix survives a separate addressed callsign', () => {
+  const quote = 'Bravo Golf Five Golf Whiskey'
+  const callsign = 'BG5GW'
+  const raw: CallsignExtraction = {
+    selfCallsigns: [{ identityEvidence: '这里是', quote, type: 'spelling', callsign, confidence: 'high' }],
+    spelledCallsigns: [{ sourceId: 'current', quote, correctedSpelling: quote, callsign, confidence: 'high' }],
+  }
+  const turn = { id: 'current', text: `这里是 ${quote}，我抄收您的呼号是 BG5GZW` }
+  assert.equal(resolve(raw, [], [], turn).callsign, callsign)
 })
 
 test('a medium spelled self cannot corroborate itself using the same character span', () => {

@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { publicStatsSchema } from '@iaxweb/contracts'
 import { z } from 'zod'
+import { isMissingFile } from '../file-errors.js'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -81,7 +82,7 @@ export class StatsCache {
       return parsed.data
     }
     catch (error) {
-      if (!(error instanceof SyntaxError) && !(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      if (!(error instanceof SyntaxError) && !isMissingFile(error))
         this.reportError(error)
       return undefined
     }

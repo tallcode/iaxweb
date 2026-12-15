@@ -1,5 +1,4 @@
 export { mergeNodeConfigs } from './catalog.js'
-export { parseNodeDefinitions } from './definitions.js'
 export { Allmon3StatusService } from './service.js'
 export { SnapshotNotifier } from './snapshot-notifier.js'
 export { buildSnapshot, publicStatusSnapshot, statusFingerprint } from './snapshot.js'
@@ -20,3 +19,4 @@ export type {
   StatusSnapshot,
   TransmitSource,
 } from './types.js'
+export { parseNodeDefinitions } from '@iaxweb/contracts/node'

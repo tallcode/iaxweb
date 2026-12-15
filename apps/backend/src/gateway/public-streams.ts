@@ -1,7 +1,6 @@
-import type { AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, StatusStreamMessage } from '@iaxweb/contracts'
+import type { AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, SpotEvent, StatusStreamMessage } from '@iaxweb/contracts'
 import type { WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
-import type { SpotEvent } from '../spots/spot-store.js'
 import { AUDIO_PLAYBACK_DISABLED } from '@iaxweb/contracts'
 import { publicStatusSnapshot } from '../allmon3/index.js'
 
@@ -86,7 +85,7 @@ export class PublicStreams {
   }
 
   listenToStatus(client: WebSocket, snapshot: StatusSnapshot | undefined): void {
-    this.sendSpotHistory(client)
+    this.sendSpotHistory(client, this.spotHistoryFrame())
     this.statusClients.set(client, undefined)
     client.once('close', () => this.statusClients.delete(client))
     if (snapshot)
@@ -126,8 +125,17 @@ export class PublicStreams {
       return
 
     const frames = this.statusFrames(snapshot)
-    for (const [client, previous] of this.statusClients)
-      this.sendStatusSnapshot(client, frames, previous)
+    // Share one history read per broadcast, including a failed read (null).
+    let history: string | null | undefined
+    for (const [client, previous] of this.statusClients) {
+      if (!this.sendStatusSnapshot(client, frames, previous))
+        continue
+      if (this.options.getNodeAudioFlags && previous?.spotsEnabled === false && frames.spotsEnabled) {
+        if (history === undefined)
+          history = this.spotHistoryFrame()
+        this.sendSpotHistory(client, history)
+      }
+    }
   }
 
   publishSpot(spot: SpotEvent): void {
@@ -176,26 +184,37 @@ export class PublicStreams {
     }
   }
 
-  private sendStatusSnapshot(client: WebSocket, frames: StatusFrames, previous?: StatusFrames): void {
+  private sendStatusSnapshot(client: WebSocket, frames: StatusFrames, previous?: StatusFrames): boolean {
     if (client.readyState !== client.OPEN)
-      return
+      return false
 
     // A new connection can see a change before the scheduled broadcast delivers it.
     if (previous?.snapshot === frames.snapshot)
-      return
+      return false
 
     client.send(previous?.metadata === frames.metadata ? frames.state : frames.snapshot)
     this.statusClients.set(client, frames)
-    if (this.options.getNodeAudioFlags && previous?.spotsEnabled === false && frames.spotsEnabled)
-      this.sendSpotHistory(client)
+    return true
   }
 
-  private sendSpotHistory(client: WebSocket): void {
+  private spotHistoryFrame(): string | null {
     if (!this.options.recentSpots)
-      return
+      return null
     try {
       const spots = this.options.recentSpots()
-      client.send(JSON.stringify({ type: 'history', spots } satisfies StatusStreamMessage))
+      return JSON.stringify({ type: 'history', spots } satisfies StatusStreamMessage)
+    }
+    catch (error) {
+      console.warn('Unable to load Spot history:', error)
+      return null
+    }
+  }
+
+  private sendSpotHistory(client: WebSocket, frame: string | null): void {
+    if (frame === null)
+      return
+    try {
+      client.send(frame)
     }
     catch (error) {
       console.warn('Unable to send Spot history:', error)

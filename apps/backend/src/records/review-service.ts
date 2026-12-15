@@ -1,7 +1,7 @@
 import type { AdminSession, PersistedRecord } from '@iaxweb/contracts'
-import type { SpotStore } from '../spots/spot-store.js'
+import type { SpotRelay } from '../spots/spot-relay.js'
 import type { ReviewRepository } from './ports.js'
-import type { RecordingStore } from './recording-store.js'
+import type { RecordingStore, StagedRecordingRemoval } from './recording-store.js'
 import type { ManualReviewPatch } from './types.js'
 import { hasCallerCallsign, NO_CALLSIGN, REVIEW_CALLSIGN_CLEAR_MESSAGE, REVIEW_CALLSIGN_REQUIRED_MESSAGE } from '@iaxweb/contracts'
 
@@ -12,8 +12,8 @@ export class RecordReviewError extends Error {
 export class RecordReviewService {
   constructor(
     private readonly repository: ReviewRepository,
-    private readonly recordings: Pick<RecordingStore, 'remove'>,
-    private readonly spots?: Pick<SpotStore, 'publishReview'>,
+    private readonly recordings: Pick<RecordingStore, 'stageRemoval'>,
+    private readonly spots?: Pick<SpotRelay, 'publishReview'>,
   ) {}
 
   update(id: string, patch: ManualReviewPatch, user: AdminSession | undefined): PersistedRecord {
@@ -48,9 +48,32 @@ export class RecordReviewService {
   }
 
   delete(id: string): void {
-    const record = this.find(id)
-    if (!this.repository.delete(id, () => this.recordings.remove(id, record.capturedAt)))
-      throw new RecordReviewError(404, 'Not Found')
+    let record: PersistedRecord | undefined
+    let staged: StagedRecordingRemoval | undefined
+    try {
+      const deleted = this.repository.delete(id, (current) => {
+        record = current
+        staged = this.recordings.stageRemoval(current)
+      })
+      if (!deleted || !record)
+        throw new RecordReviewError(404, 'Not Found')
+    }
+    catch (error) {
+      try {
+        staged?.rollback()
+      }
+      catch (restoreError) {
+        throw new AggregateError([error, restoreError], 'Failed to delete record and restore its recording')
+      }
+      throw error
+    }
+    try {
+      staged?.commit()
+    }
+    catch (error) {
+      // The SQL deletion is durable. Startup will retry cleaning up the staged WAV.
+      console.warn(`Unable to finish recording deletion ${id}:`, error)
+    }
     this.publish(record, NO_CALLSIGN)
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { SPEAKER_MODEL_NAME } from '../../src/ai/speaker-model.mjs'
+import { SPEAKER_MODEL_NAME } from '../../src/ai/speaker/speaker-model.mjs'
 import { loadAiConfig } from '../../src/config.js'
 
 test('loads AI defaults', () => {

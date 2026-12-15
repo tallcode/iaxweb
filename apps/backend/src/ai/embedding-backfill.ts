@@ -7,15 +7,17 @@ import { realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isMissingFile } from '../file-errors.js'
+import { errorMessage } from '../logging.js'
 import { eligibleForBackfill, EmbeddingBackfillStore } from '../records/embedding-backfill-store.js'
-import { AudioQualityService } from './audio-quality.js'
 import { commitBackfillBatch, createBackfillBackup } from './embedding-backfill/database.js'
-import { acquireBackfillLock, fileErrorCode, isPermissionError, writeBackfillJson } from './embedding-backfill/files.js'
+import { acquireBackfillLock, isPermissionError, writeBackfillJson } from './embedding-backfill/files.js'
 import { appendBackfillResults, openBackfillTask, readBackfillProgress } from './embedding-backfill/task-files.js'
-import { SPEAKER_MODEL_SHA256, SPEAKER_VERSION } from './speaker-model.mjs'
-import { SPEAKER_RESOURCE_LIMIT_REASON } from './speaker-resources.js'
-import { readSpeakerWav, speakerWavFile } from './speaker-wav.js'
-import { SpeakerExtractor } from './speaker.js'
+import { AudioQualityService } from './quality/audio-quality.js'
+import { SpeakerExtractor } from './speaker/speaker-extractor.js'
+import { SPEAKER_MODEL_SHA256, SPEAKER_VERSION } from './speaker/speaker-model.mjs'
+import { SPEAKER_RESOURCE_LIMIT_REASON } from './speaker/speaker-resources.js'
+import { readSpeakerWav, speakerWavFile } from './speaker/speaker-wav.js'
 
 export type { EmbeddingBackfillOptions } from './embedding-backfill/manifest.js'
 
@@ -125,7 +127,7 @@ export async function runEmbeddingBackfill(options: EmbeddingBackfillOptions) {
           catch (error) {
             if (options.signal?.aborted)
               break
-            const reason = `extraction_error: ${error instanceof Error ? error.message : String(error)}`
+            const reason = `extraction_error: ${errorMessage(error)}`
             if (reason.includes('resource limit'))
               result = { index, id: record.id, outcome: 'unavailable', reason: SPEAKER_RESOURCE_LIMIT_REASON, voiceprint: { status: 'unavailable', version: SPEAKER_VERSION, reason: SPEAKER_RESOURCE_LIMIT_REASON } }
             else if (reason.includes('insufficient memory'))
@@ -141,8 +143,8 @@ export async function runEmbeddingBackfill(options: EmbeddingBackfillOptions) {
             break
           if (isPermissionError(error))
             throw error
-          const missing = fileErrorCode(error) === 'ENOENT'
-          const reason = missing ? 'audio_missing' : `audio_error: ${error instanceof Error ? error.message : String(error)}`
+          const missing = isMissingFile(error)
+          const reason = missing ? 'audio_missing' : `audio_error: ${errorMessage(error)}`
           result = { index, id: record.id, outcome: missing ? 'unavailable' : 'failed', reason, voiceprint: { status: missing ? 'unavailable' : 'failed', version: SPEAKER_VERSION, reason } }
         }
       }

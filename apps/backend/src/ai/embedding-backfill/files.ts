@@ -3,6 +3,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import process from 'node:process'
 import { z } from 'zod'
+import { fileErrorCode } from '../../file-errors.js'
 
 export async function writeBackfillJson(filename: string, value: unknown): Promise<void> {
   const temporary = `${filename}.${process.pid}.tmp`
@@ -13,10 +14,6 @@ export async function writeBackfillJson(filename: string, value: unknown): Promi
   finally {
     await rm(temporary, { force: true })
   }
-}
-
-export function fileErrorCode(error: unknown): string | undefined {
-  return error instanceof Error && 'code' in error ? String(error.code) : undefined
 }
 
 export function isPermissionError(error: unknown): boolean {
