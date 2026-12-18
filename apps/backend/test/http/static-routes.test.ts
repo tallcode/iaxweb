@@ -18,7 +18,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const adminRoot = join(directory, 'admin')
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
-  const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"><script type="module" src="/assets/app.js"></script></head><body>public app</body></html>'
+  const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"><script type="module" src="./assets/app.js"></script><link rel="stylesheet" href="./assets/app.css"></head><body>public app</body></html>'
   const siteLayout = await buildSiteLayout()
   writeFileSync(join(publicRoot, 'index.html'), publicTemplate)
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(siteLayout))
@@ -43,6 +43,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
       1904: { NAME: ' BR5BB ', TYPE: 'REPEATER' },
     }),
     publicRoot,
+    publicCdnUrl: 'https://cdn.example.test',
     publicSiteUrl: 'https://radio.example.test',
     repeaterEvents: events,
   })
@@ -73,6 +74,8 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     })),
   }
   assert.equal(publicIndex.split('</head>')[1], publicTemplate.split('</head>')[1])
+  assert.ok(publicIndex.includes('src="https://cdn.example.test/assets/app.js"'))
+  assert.ok(publicIndex.includes('href="https://cdn.example.test/assets/app.css"'))
   assert.equal(publicResponse.headers['cache-control'], 'public, max-age=0, must-revalidate')
   assert.ok(publicResponse.headers.etag)
   const notModified = await app.inject({
@@ -207,6 +210,9 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const inferred = Fastify()
   context.after(() => inferred.close())
   await inferred.register(registerStaticRoutes, { adminRoot, nodeDefinitions: {}, publicRoot })
+  const localPage = await inferred.inject('/map/')
+  assert.ok(localPage.body.includes('src="/assets/app.js"'))
+  assert.ok(localPage.body.includes('href="/assets/app.css"'))
   const direct = await inferred.inject({ headers: { host: 'localhost:8059' }, url: '/sitemap.xml' })
   assert.ok(direct.body.includes('<loc>http://localhost:8059/</loc>'))
 

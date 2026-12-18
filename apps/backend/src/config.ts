@@ -11,6 +11,7 @@ export interface AppConfig {
   }
   host: string
   port: number
+  publicCdnUrl?: string
   publicSiteUrl?: string
   nats: {
     servers: string[]
@@ -113,6 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     optional(env, 'ALLMON3_REQUEST_TIMEOUT_MS') ?? '10000',
     'ALLMON3_REQUEST_TIMEOUT_MS',
   )
+  const publicCdnUrl = optional(env, 'PUBLIC_CDN_URL')
   const publicSiteUrl = optional(env, 'PUBLIC_SITE_URL')
 
   return {
@@ -123,7 +125,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     host: optional(env, 'HOST') ?? '0.0.0.0',
     port,
-    ...(publicSiteUrl ? { publicSiteUrl: parsePublicSiteUrl(publicSiteUrl) } : {}),
+    ...(publicCdnUrl ? { publicCdnUrl: parseOrigin(publicCdnUrl, 'PUBLIC_CDN_URL') } : {}),
+    ...(publicSiteUrl ? { publicSiteUrl: parseOrigin(publicSiteUrl, 'PUBLIC_SITE_URL') } : {}),
     nats: {
       servers,
       subjectRoot,
@@ -133,11 +136,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 }
 
-function parsePublicSiteUrl(value: string): string {
+function parseOrigin(value: string, name: string): string {
   const url = URL.parse(value)
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.pathname !== '/'
     || url.search || url.hash || url.username || url.password) {
-    throw new Error('PUBLIC_SITE_URL must be an HTTP or HTTPS origin')
+    throw new Error(`${name} must be an HTTP or HTTPS origin`)
   }
   return url.origin
 }

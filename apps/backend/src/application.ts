@@ -150,6 +150,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     nodeDefinitions,
     publicRoot: resolve(repositoryRoot, 'apps/public/dist'),
     repeaterEvents,
+    ...(config.publicCdnUrl ? { publicCdnUrl: config.publicCdnUrl } : {}),
     ...(config.publicSiteUrl ? { publicSiteUrl: config.publicSiteUrl } : {}),
   })
 

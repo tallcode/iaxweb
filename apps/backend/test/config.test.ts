@@ -21,6 +21,15 @@ test('accepts an origin for public sitemap URLs', () => {
   assert.throws(() => loadConfig({ PUBLIC_SITE_URL: 'https://radio.example.test/admin' }), /HTTP or HTTPS origin/)
 })
 
+test('uses an optional origin for public CDN assets', () => {
+  assert.equal(loadConfig({}).publicCdnUrl, undefined)
+  assert.equal(loadConfig({ PUBLIC_CDN_URL: '   ' }).publicCdnUrl, undefined)
+  assert.equal(loadConfig({ PUBLIC_CDN_URL: ' https://cdn.example.test/ ' }).publicCdnUrl, 'https://cdn.example.test')
+  for (const url of ['https://cdn.example.test/assets/', 'https://user@cdn.example.test', 'file:///']) {
+    assert.throws(() => loadConfig({ PUBLIC_CDN_URL: url }), /PUBLIC_CDN_URL/)
+  }
+})
+
 test('loads a NATS cluster and username authentication', () => {
   const config = loadConfig({
     NATS_SERVERS: 'nats://one:4222, nats://two:4222',

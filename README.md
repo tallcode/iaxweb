@@ -117,6 +117,12 @@ docker compose logs -f iaxweb
 
 镜像为 `ghcr.io/tallcode/iaxweb:latest`。推送到 `main` 后，发布流程会构建并推送 `latest` 和 `sha-<短 SHA>` 标签。私有镜像需要先运行 `docker login ghcr.io`。 [镜像发布工作流](.github/workflows/docker-publish.yml)
 
+### 可选的静态资源 CDN
+
+在部署目录的 `.env` 中设置 `PUBLIC_CDN_URL=https://cdn.example.com`。只填写 HTTP 或 HTTPS 源地址，不要附加 `/assets/`。留空或删除该变量时，前台继续从主站的 `/assets/` 加载资源。修改后运行 `docker compose up -d --force-recreate iaxweb`，无需重新构建镜像。
+
+CDN 需保留 `/assets/` 路径回源，允许主站跨域读取资源（如返回 `Access-Control-Allow-Origin: *`），并支持 gzip 回源。只有前台 JS、CSS 和地图等静态资源使用 CDN。页面、API、WebSocket、音频和管理后台仍走主站。Vite 开发服务器继续使用本地资源。
+
 <details>
 <summary>从源码构建容器</summary>
 

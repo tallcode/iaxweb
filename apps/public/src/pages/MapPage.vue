@@ -60,7 +60,8 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
     return
   coverageLayers.set(key, { name, state: 'loading' })
   try {
-    const response = await fetch(`/assets/coverage/${callsign}.geojson`)
+    const path = `/assets/coverage/${callsign}.geojson`
+    const response = await fetch(new URL(path, import.meta.url))
     if (response.status === 404) {
       coverageLayers.set(key, { name, state: 'unavailable' })
       return

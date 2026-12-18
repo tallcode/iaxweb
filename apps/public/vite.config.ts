@@ -6,6 +6,8 @@ import { buildSiteLayout } from './build/site-layout.js'
 let repeaterData = ''
 
 export default defineConfig({
+  // Lazy chunks, styles and imported assets follow the entry module's origin at runtime.
+  base: './',
   build: {
     rollupOptions: {
       output: {

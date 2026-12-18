@@ -14,6 +14,7 @@ interface StaticRoutesOptions {
   adminRoot: string
   nodeDefinitions: NodeDefinitions
   publicRoot: string
+  publicCdnUrl?: string
   publicSiteUrl?: string
   repeaterEvents?: readonly RepeaterEvent[]
 }
@@ -74,7 +75,9 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
     },
   })
 
+  // Resolve Vite's relative entry URLs from the site root, even on pages like /map/.
   const publicIndex = readFileSync(join(options.publicRoot, 'index.html'), 'utf8')
+    .replace(/(\s(?:src|href)=["'])\.?\/assets\//g, (_, attr) => `${attr}${options.publicCdnUrl ?? ''}/assets/`)
   const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
   const siteUrl = options.publicSiteUrl
   const repeaters = listRepeaters(options.nodeDefinitions)
