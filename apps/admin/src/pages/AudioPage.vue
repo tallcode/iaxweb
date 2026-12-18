@@ -101,11 +101,7 @@ async function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disco
   <div class="min-h-dvh bg-slate-950 text-slate-100">
     <AdminPageHeader :logging-out="loggingOut" :disabled="saving" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto w-full max-w-6xl px-4 pt-24 pb-8 sm:px-6 lg:px-8">
-      <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm leading-relaxed text-slate-400">
-          <p>可临时暂停或恢复节点配置中已启用的功能。服务重启后恢复为配置值。</p>
-          <p>断开客户端会停止该 HUB 当前所有网页收听，用户可手动重新播放。AI 识别不受影响。</p>
-        </div>
+      <div class="mb-5 flex justify-end">
         <button type="button" :disabled="disabled" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="load">
           {{ loading ? '刷新中…' : '刷新状态' }}
         </button>
