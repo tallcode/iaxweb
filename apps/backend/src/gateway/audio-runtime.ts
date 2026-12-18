@@ -61,6 +61,12 @@ export class AudioRuntime {
       .map(node => this.describe(node))
   }
 
+  disconnectClients(nodeId: string): number | 'missing' {
+    if (this.options.nodeDefinitions[nodeId]?.TYPE !== 'HUB')
+      return 'missing'
+    return this.streams.disconnectAudio(nodeId)
+  }
+
   update(nodeId: string, patch: UpdateAdminAudioInput): AdminAudioNode | 'missing' | 'unconfigured' {
     const node = this.nodes.get(nodeId)
     if (!node || this.options.nodeDefinitions[nodeId]?.TYPE !== 'HUB')

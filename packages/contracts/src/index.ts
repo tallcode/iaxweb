@@ -87,6 +87,7 @@ export {
   type SiteLayout,
 } from './repeaters.js'
 export {
+  adminAudioDisconnectSchema,
   adminAudioNodeSchema,
   adminAudioPageSchema,
   adminCallsignSortSchema,
@@ -97,6 +98,7 @@ export {
   AUDIO_INTERFERENCE_REASONS,
   AUDIO_PLAYBACK_DISABLED,
   AUDIO_QUALITY_GATE_VERSION,
+  AUDIO_STOP_PLAYBACK,
   audioQualitySchema,
   audioStateSchema,
   computeWebSocketProof,

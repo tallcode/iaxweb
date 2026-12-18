@@ -1,10 +1,16 @@
 import type { UpdateAdminAudioInput } from '@iaxweb/contracts'
-import { adminAudioNodeSchema, adminAudioPageSchema, updateAdminAudioSchema } from '@iaxweb/contracts'
+import { adminAudioDisconnectSchema, adminAudioNodeSchema, adminAudioPageSchema, updateAdminAudioSchema } from '@iaxweb/contracts'
 import { parseInput, requestJson } from './client'
 
 export const audioApi = {
   list(signal?: AbortSignal) {
     return requestJson('/api/admin/audio', adminAudioPageSchema, { signal })
+  },
+  disconnect(nodeId: string, signal?: AbortSignal) {
+    return requestJson(`/api/admin/audio/${encodeURIComponent(nodeId)}/disconnect`, adminAudioDisconnectSchema, {
+      method: 'POST',
+      signal,
+    })
   },
   update(nodeId: string, input: UpdateAdminAudioInput, signal?: AbortSignal) {
     return requestJson(`/api/admin/audio/${encodeURIComponent(nodeId)}`, adminAudioNodeSchema, {

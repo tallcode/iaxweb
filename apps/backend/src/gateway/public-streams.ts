@@ -1,7 +1,7 @@
 import type { AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, SpotEvent, StatusStreamMessage } from '@iaxweb/contracts'
 import type { WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
-import { AUDIO_PLAYBACK_DISABLED } from '@iaxweb/contracts'
+import { AUDIO_PLAYBACK_DISABLED, AUDIO_STOP_PLAYBACK } from '@iaxweb/contracts'
 import { publicStatusSnapshot } from '../allmon3/index.js'
 
 interface AudioSource {
@@ -62,14 +62,29 @@ export class PublicStreams {
     })
   }
 
-  disconnectAudio(nodeId: string): void {
+  disconnectAudio(nodeId: string): number {
     const clients = this.audioClients.get(nodeId)
+    // Detach this group before closing so late close events cannot affect new listeners.
     this.audioClients.delete(nodeId)
-    this.audioListeners.delete(nodeId)
-    if (clients) {
-      for (const client of clients)
-        client.close(1008, AUDIO_PLAYBACK_DISABLED)
+    const source = this.options.audioSources.get(nodeId)
+    if (!source)
+      this.audioListeners.delete(nodeId)
+
+    if (!clients)
+      return 0
+    if (source)
+      this.refreshAudioListeners(nodeId, source)
+    const message = JSON.stringify({ type: AUDIO_STOP_PLAYBACK })
+    let disconnected = 0
+    for (const client of clients) {
+      if (client.readyState !== client.OPEN)
+        continue
+      client.send(message)
+      // Older players also recognize this close frame as terminal for this session.
+      client.close(1008, AUDIO_PLAYBACK_DISABLED)
+      disconnected++
     }
+    return disconnected
   }
 
   refreshAudioListeners(nodeId: string, source: AudioSource): void {

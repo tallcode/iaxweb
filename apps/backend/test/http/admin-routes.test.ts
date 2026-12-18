@@ -348,7 +348,7 @@ test('admin routes report disabled persistence without parsing a request body', 
   assert.equal(response.body, 'Persistence is disabled')
 })
 
-test('only administrators can pause or restore configured audio features', async (context) => {
+test('only administrators can change audio features or disconnect HUB listeners', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'iaxweb-admin-audio-'))
   context.after(() => rmSync(directory, { force: true, recursive: true }))
   const usersFile = join(directory, 'admin.json')
@@ -385,7 +385,9 @@ test('only administrators can pause or restore configured audio features', async
 
   const url = '/api/admin/audio'
   const nodeUrl = `${url}/1900`
+  const disconnect = { method: 'POST', url: `${nodeUrl}/disconnect` } as const
   const pause = { aiEnabled: false }
+  assert.equal((await app.inject(disconnect)).statusCode, 401)
   assert.equal((await app.inject({ url })).statusCode, 401)
   assert.equal((await app.inject({ method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 401)
   for (const username of ['editor', 'viewer']) {
@@ -394,6 +396,7 @@ test('only administrators can pause or restore configured audio features', async
     const headers = { cookie: `admin_token=${token}` }
     assert.equal((await app.inject({ headers, url })).statusCode, 403)
     assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 403)
+    assert.equal((await app.inject({ headers, ...disconnect })).statusCode, 403)
   }
 
   const token = await auth.login('admin', 'secret')
@@ -412,13 +415,19 @@ test('only administrators can pause or restore configured audio features', async
   assert.equal(initial.statusCode, 200)
   assert.equal(initial.headers['cache-control'], 'no-store')
   assert.deepEqual(initial.json(), { items: [original] })
+  const result = await app.inject({ headers, ...disconnect })
+  assert.equal(result.statusCode, 200)
+  assert.deepEqual(result.json(), { disconnected: 0 })
+  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original] })
   for (const payload of [{}, { aiEnabled: 'false' }, { audioEnabled: 1 }, { aiEnabled: false, audioConfigured: true }])
     assert.equal((await app.inject({ headers, method: 'PATCH', payload, url: nodeUrl })).statusCode, 400)
   const locked = await app.inject({ headers, method: 'PATCH', payload: { aiEnabled: false, audioEnabled: true }, url: nodeUrl })
   assert.equal(locked.statusCode, 409)
   assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original] })
-  for (const id of ['1901', '9999'])
+  for (const id of ['1901', '9999']) {
     assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: `${url}/${id}` })).statusCode, 404)
+    assert.equal((await app.inject({ headers, method: 'POST', url: `${url}/${id}/disconnect` })).statusCode, 404)
+  }
 
   const paused = await app.inject({ headers, method: 'PATCH', payload: pause, url: nodeUrl })
   assert.equal(paused.statusCode, 200)

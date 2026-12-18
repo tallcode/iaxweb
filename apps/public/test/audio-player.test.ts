@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AUDIO_PLAYBACK_DISABLED, AUDIO_STOP_PLAYBACK } from '@iaxweb/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AudioStreamPlayer } from '../src/services/audio-player'
 
@@ -83,7 +84,37 @@ describe('audio playback', () => {
 
   afterEach(async () => {
     await player.stop()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it.each(['message', 'close'])('stops on a server %s without retrying and allows manual playback', async (signal) => {
+    vi.useFakeTimers()
+    const starting = player.start('1900')
+    contexts[0]!.resumeOperation.resolve()
+    await starting
+    const socket = sockets[0]!
+    socket.frame(100)
+    socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'stop' }) }))
+    expect(player.playingNodeId).toBe('1900')
+    if (signal === 'message') {
+      socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: AUDIO_STOP_PLAYBACK }) }))
+      expect(player.playingNodeId).toBeNull()
+      socket.dispatchEvent(new CloseEvent('close', { code: 1006 }))
+    }
+    else {
+      socket.dispatchEvent(new CloseEvent('close', { code: 1008, reason: AUDIO_PLAYBACK_DISABLED }))
+    }
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(player.playingNodeId).toBeNull()
+    expect(contexts[0]!.sources[0]!.stop).toHaveBeenCalledOnce()
+    expect(contexts[0]!.state).toBe('closed')
+    expect(sockets).toHaveLength(1)
+    const restarting = player.toggle('1900')
+    contexts[1]!.resumeOperation.resolve()
+    await restarting
+    expect(player.playingNodeId).toBe('1900')
+    expect(sockets).toHaveLength(2)
   })
 
   it('does not open a socket when stopped before resume completes', async () => {

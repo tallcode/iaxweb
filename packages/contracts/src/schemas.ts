@@ -39,6 +39,7 @@ export const adminAudioNodeSchema = z.object({
   connected: z.boolean(),
 })
 export const adminAudioPageSchema = z.object({ items: z.array(adminAudioNodeSchema) })
+export const adminAudioDisconnectSchema = z.object({ disconnected: z.number().int().nonnegative() })
 export const updateAdminAudioSchema = z.strictObject({
   audioEnabled: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
@@ -92,6 +93,8 @@ export const audioStateSchema = z.object({
 })
 const webSocketNonce = z.string().regex(/^[0-9a-f]{32}$/)
 export const AUDIO_PLAYBACK_DISABLED = 'Audio playback disabled'
+// Distinct from the upstream "stop" event, which only ends one transmission.
+export const AUDIO_STOP_PLAYBACK = 'stop-playback'
 export const WEBSOCKET_VERIFICATION_FAILED = 'Verification failed'
 export const webSocketChallengeSchema = z.object({ type: z.literal('challenge'), nonce: webSocketNonce })
 export const webSocketVerifySchema = z.object({ type: z.literal('verify'), proof: z.string().regex(/^[0-9a-f]{8}$/) })

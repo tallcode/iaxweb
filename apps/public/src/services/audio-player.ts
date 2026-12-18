@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
 import { decodeMuLawSample, parseAudioFrame, SAMPLE_RATE, signedMediaTimestampDifference } from '@iaxweb/audio-protocol'
+import { AUDIO_STOP_PLAYBACK } from '@iaxweb/contracts'
 import { shallowRef } from 'vue'
 import { ReconnectingWebSocket } from './reconnecting-websocket'
 
@@ -108,6 +109,10 @@ export class AudioStreamPlayer {
     if (typeof event.data === 'string') {
       try {
         const message = JSON.parse(event.data) as Record<string, unknown>
+        if (message.type === AUDIO_STOP_PLAYBACK) {
+          void this.stop()
+          return
+        }
         if (message.type !== 'state' || typeof message.online !== 'boolean')
           return
         this.connection?.markHealthy()

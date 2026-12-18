@@ -7,7 +7,7 @@ import { Buffer } from 'node:buffer'
 import { once } from 'node:events'
 import test from 'node:test'
 import fastifyWebsocket from '@fastify/websocket'
-import { computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketChallengeSchema } from '@iaxweb/contracts'
+import { AUDIO_PLAYBACK_DISABLED, AUDIO_STOP_PLAYBACK, computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketChallengeSchema } from '@iaxweb/contracts'
 import Fastify from 'fastify'
 import { PublicStreams } from '../../src/gateway/public-streams.js'
 import { registerWebSocketRoutes } from '../../src/http/websocket-routes.js'
@@ -83,6 +83,45 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
     nodes: { 1234: { AUDIO: true, LISTENERS: 0, TYPE: 'HUB' } },
   })
   status.socket.terminate()
+})
+
+test('disconnects the selected HUB audio clients once, retaining AI and allowing fresh connections', async (context) => {
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyWebsocket)
+  const counts: number[] = []
+  const state = { type: 'state', online: true, speaking: false } as const
+  const streams = new PublicStreams({
+    publicNodeIds: new Set(['1900', '1800']),
+    hasAiListener: id => id === '1900',
+    audioSources: new Map([
+      ['1900', { currentState: state, setListenerCount: (count: number) => { counts.push(count) } }],
+      ['1800', { currentState: state, setListenerCount() {} }],
+    ]),
+  })
+  await app.register(registerWebSocketRoutes, { currentSnapshot: () => undefined, streams })
+  await app.ready()
+  const clients = await Promise.all(['1900', '1900', '1800'].map(id => connectForVerification(app, `/audio/${id}`)))
+  for (const client of clients)
+    await verify(client)
+  const closed = clients.slice(0, 2).map(client => once(client.socket, 'close'))
+  assert.equal(streams.disconnectAudio('1900'), 2)
+  assert.equal(streams.disconnectAudio('1900'), 0)
+  for (const [code, reason] of await Promise.all(closed)) {
+    assert.equal(code, 1008)
+    assert.equal(reason.toString(), AUDIO_PLAYBACK_DISABLED)
+  }
+  assert.deepEqual(counts, [2, 3, 1])
+  for (const client of clients.slice(0, 2))
+    assert.deepEqual(client.messages, [state, { type: AUDIO_STOP_PLAYBACK }])
+  const other = clients[2]!
+  assert.equal(other.socket.readyState, other.socket.OPEN)
+  assert.deepEqual(other.messages, [state])
+  const next = await connectForVerification(app, '/audio/1900')
+  assert.deepEqual(await verify(next), state)
+  assert.equal(counts.at(-1), 2)
+  next.socket.terminate()
+  other.socket.terminate()
 })
 
 test('status connections receive nodes before fresh spot history and subsequent live updates', async (context) => {

@@ -3,10 +3,18 @@ import type { AudioRuntime } from '../gateway/audio-runtime.js'
 import { updateAdminAudioSchema } from '@iaxweb/contracts'
 
 type RequireAdministrator = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>
+export type AdminAudioRuntime = Pick<AudioRuntime, 'list' | 'update' | 'disconnectClients'>
 
-export function registerAdminAudioRoutes(app: FastifyInstance, audio: Pick<AudioRuntime, 'list' | 'update'>, requireAdministrator: RequireAdministrator): void {
+export function registerAdminAudioRoutes(app: FastifyInstance, audio: AdminAudioRuntime, requireAdministrator: RequireAdministrator): void {
   app.get('/audio', { preHandler: requireAdministrator }, async (_request, reply) =>
     reply.header('cache-control', 'no-store').send({ items: audio.list() }))
+
+  app.post<{ Params: { nodeId: string } }>('/audio/:nodeId/disconnect', { preHandler: requireAdministrator }, async (request, reply) => {
+    const disconnected = audio.disconnectClients(request.params.nodeId)
+    if (disconnected === 'missing')
+      return reply.code(404).send({ message: 'HUB 节点不存在' })
+    return reply.header('cache-control', 'no-store').send({ disconnected })
+  })
 
   app.patch<{ Params: { nodeId: string } }>('/audio/:nodeId', { preHandler: requireAdministrator }, async (request, reply) => {
     const patch = updateAdminAudioSchema.safeParse(request.body)

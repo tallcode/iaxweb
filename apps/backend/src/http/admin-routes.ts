@@ -4,9 +4,9 @@ import type { AdminAuth } from '../admin/auth.js'
 import type { LoginRateLimiter } from '../admin/login-rate-limiter.js'
 import type { SpeakerReferenceService } from '../ai/speaker/speaker-references.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
-import type { AudioRuntime } from '../gateway/audio-runtime.js'
 import type { CallsignQueries, RecordListRepository } from '../records/ports.js'
 import type { SpotRelay } from '../spots/spot-relay.js'
+import type { AdminAudioRuntime } from './admin-audio-routes.js'
 import { adminCallsignSortSchema, loginSchema } from '@iaxweb/contracts'
 import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
@@ -16,7 +16,7 @@ const ADMIN_COOKIE = 'admin_token'
 
 interface AdminRoutesOptions {
   adminAuth: AdminAuth | undefined
-  audioRuntime?: Pick<AudioRuntime, 'list' | 'update'>
+  audioRuntime?: AdminAudioRuntime
   loginRateLimiter: LoginRateLimiter
   nodeDefinitions?: NodeDefinitions
   recordingsDirectory: string
