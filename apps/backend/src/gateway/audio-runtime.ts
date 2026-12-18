@@ -38,6 +38,7 @@ export class AudioRuntime {
       })
     }
     this.streams = new PublicStreams({
+      publicNodeIds: new Set(this.nodes.keys()),
       audioSources: this.publicSources,
       getNodeAudioFlags: id => this.nodes.get(id),
       hasAiListener: id => this.nodes.get(id)?.aiEnabled === true,

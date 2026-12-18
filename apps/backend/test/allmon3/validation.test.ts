@@ -10,7 +10,8 @@ test('rejects malformed connection maps before they replace a valid upstream sta
   assert.equal(parseNodeStatus({ RXKEYED: 'yes' }), undefined)
   const parsed = parseNodeStatus({ CONNS: { 1901: { CSTATE: 'ESTABLISHED', CTIME: 10 } }, RXKEYED: true })
   assert.ok(parsed)
-  assert.deepEqual(publicStatusSnapshot({ 1900: parsed })['1900']?.CONNS, { 1901: { CSTATE: 'ESTABLISHED' } })
+  const snapshot = publicStatusSnapshot({ 1900: parsed }, new Set(['1900', '1901']))
+  assert.deepEqual(snapshot['1900']?.CONNS, { 1901: { CSTATE: 'ESTABLISHED' } })
 })
 
 test('contains a failed async notification and allows later snapshots to be delivered', () => {

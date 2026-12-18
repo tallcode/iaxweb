@@ -20,6 +20,7 @@ const definitions: NodeDefinitions = {
   1900: { AUDIO: true, LINK: ['1901'], TYPE: 'HUB' },
   1901: { FREQ: '145.400MHz/-0.6MHz/TSQ88.5Hz', GB: '156330106', MODE: ['FM', 'C4FM'], NAME: 'BR5AI', TYPE: 'REPEATER' },
 }
+const publicNodeIds = new Set(Object.keys(definitions))
 
 test('attributes audio to the sole local transmitter reachable through established links', () => {
   const established = { CSTATE: 'ESTABLISHED' }
@@ -107,9 +108,27 @@ test('builds defaults immediately when live details are missing', () => {
   assert.equal(snapshot['1901']?.FREQ, '145.400MHz/-0.6MHz/TSQ88.5Hz')
   assert.equal(snapshot['1901']?.GB, '156330106')
   assert.equal(snapshot['1901']?.NAME, 'BR5AI')
-  const publicSnapshot = publicStatusSnapshotSchema.parse(publicStatusSnapshot(snapshot))
+  const publicSnapshot = publicStatusSnapshotSchema.parse(publicStatusSnapshot(snapshot, publicNodeIds))
   assert.equal(publicSnapshot['1900']?.MODE, undefined)
   assert.deepEqual(publicSnapshot['1901']?.MODE, ['FM', 'C4FM'])
+  assert.equal(publicSnapshot['1901']?.ONLINE, false)
+})
+
+test('hides unconfigured nodes and links while retaining the AI transmission source', () => {
+  const established = { CSTATE: 'ESTABLISHED' }
+  const snapshot: StatusSnapshot = {
+    1900: { CONNS: { 1901: established, 1902: established }, LINK: ['1901', '1902'], ONLINE: true, TYPE: 'HUB' },
+    1901: { ONLINE: true, TYPE: 'REPEATER' },
+    1902: { ONLINE: true, TX_SOURCE: 'local', TYPE: 'REPEATER' },
+  }
+
+  assert.deepEqual(publicStatusSnapshot(snapshot, publicNodeIds), {
+    1900: { CONNS: { 1901: established }, LINK: ['1901'], ONLINE: true, TYPE: 'HUB' },
+    1901: { ONLINE: true, TYPE: 'REPEATER' },
+  })
+  assert.deepEqual(publicStatusSnapshot(snapshot, new Set()), {})
+  assert.deepEqual(snapshot['1900']?.LINK, ['1901', '1902'])
+  assert.equal(findSourceRepeaterId(snapshot, '1900'), '1902')
 })
 
 test('builds a sorted snapshot and applies name overrides', () => {
@@ -194,7 +213,7 @@ test('trims public status payloads without mutating full snapshots', () => {
     },
   }
 
-  const publicSnapshot = publicStatusSnapshot(snapshot)
+  const publicSnapshot = publicStatusSnapshot(snapshot, new Set(['1900', '1901', '1902']))
 
   assert.deepEqual(publicSnapshot, {
     1900: {
@@ -220,11 +239,11 @@ test('includes the static AI flag in public snapshots', () => {
     1901: { AI: false, TYPE: 'REPEATER' },
   }
 
-  assert.deepEqual(publicStatusSnapshot(snapshot), {
+  assert.deepEqual(publicStatusSnapshot(snapshot, publicNodeIds), {
     1900: { AI: true, AUDIO: true, LISTENERS: 0, TYPE: 'HUB' },
     1901: { AI: false, TYPE: 'REPEATER' },
   })
-  assert.deepEqual(publicStatusSnapshot(snapshot, new Map(), false), {
+  assert.deepEqual(publicStatusSnapshot(snapshot, publicNodeIds, new Map(), false), {
     1900: { AI: true, AI_SPOT: false, AUDIO: true, LISTENERS: 0, TYPE: 'HUB' },
     1901: { AI: false, TYPE: 'REPEATER' },
   })
@@ -240,7 +259,9 @@ test('uses local AI and audio switches in the public snapshot', () => {
     1900: { AI: true, AUDIO: false, TYPE: 'HUB' },
     1901: { AI: true, TYPE: 'HUB' },
   })
-  const publicSnapshot = publicStatusSnapshot(snapshot, new Map([
+  assert.equal(snapshot['1902']?.AI, undefined)
+  assert.equal(snapshot['1902']?.AUDIO, undefined)
+  const publicSnapshot = publicStatusSnapshot(snapshot, publicNodeIds, new Map([
     ['1900', 1],
     ['1901', 1],
     ['1902', 1],
@@ -250,7 +271,6 @@ test('uses local AI and audio switches in the public snapshot', () => {
     [nodeId, AI, AUDIO, LISTENERS]), [
     ['1900', true, false, undefined],
     ['1901', true, undefined, undefined],
-    ['1902', undefined, undefined, undefined],
   ])
 })
 
@@ -261,7 +281,7 @@ test('adds listener counts to audio nodes in the public snapshot', () => {
     1901: { TYPE: 'REPEATER' },
   }
 
-  assert.deepEqual(publicStatusSnapshot(snapshot, new Map([['1800', 3]])), {
+  assert.deepEqual(publicStatusSnapshot(snapshot, new Set(['1800', '1900', '1901']), new Map([['1800', 3]])), {
     1800: { AUDIO: true, LISTENERS: 3, TYPE: 'HUB' },
     1900: { AUDIO: true, LISTENERS: 0, TYPE: 'HUB' },
     1901: { TYPE: 'REPEATER' },

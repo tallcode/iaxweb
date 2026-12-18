@@ -41,8 +41,9 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
       1900: { NAME: '浙江 HUB', TYPE: 'HUB' },
       1901: { FREQ: '145.400MHz/-0.6MHz/TSQ88.5Hz', MODE: ['FM', 'C4FM'], NAME: 'BR5AI', TYPE: 'REPEATER' },
       1902: { FREQ: '145.480MHz//TSQ107.2Hz', NAME: 'BR5BB </script> $&', TYPE: 'REPEATER' },
-      1903: { TYPE: 'REPEATER' },
+      1903: { FREQ: '145.520MHz/-0.6MHz/TSQ88.5Hz', MODE: ['FM'], NAME: 'BR5AD', TYPE: 'REPEATER' },
       1904: { NAME: ' BR5BB ', TYPE: 'REPEATER' },
+      1905: { TYPE: 'REPEATER' },
     }),
     publicRoot,
     publicCdnUrl: 'https://cdn.example.test',
@@ -59,11 +60,12 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     'itemListElement': [
       ['BR5AI', '145.400 MHz', '-0.6 MHz', 'TSQ 88.5 Hz'],
       ['BR5BB', '未配置', '未配置', '未配置'],
+      ['BR5AD', '145.520 MHz', '-0.6 MHz', 'TSQ 88.5 Hz'],
       ['BR5AF', '未配置', '未配置', '未配置'],
       ['BR5AO', '未配置', '未配置', '未配置'],
       ['BR5AR', '未配置', '未配置', '未配置'],
       ['BR5BB </script> $&', '145.480 MHz', '未配置', 'TSQ 107.2 Hz'],
-      ['节点 1903', '未配置', '未配置', '未配置'],
+      ['节点 1905', '未配置', '未配置', '未配置'],
     ].map(([name, frequency, offset, tone]) => ({
       '@type': 'Place',
       'name': name,
@@ -120,7 +122,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats'])
   const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
   const repeaterNames = repeaterCards.map(match => match[2])
-  assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1903'])
+  assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AD', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1905'])
   assert.ok(repeaterCards.every(match => match[1] === '/topology'))
   assert.match(crawlerBody, /<footer class="site-footer">\s*<a href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*>浙ICP备20025327号-6<\/a>/)
   assert.match(crawlerBody, /<dt>工作频率<\/dt>\s*<dd>145\.400 MHz<\/dd>/)
@@ -146,11 +148,12 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   ]), [
     ['BR5AI', ['FM', 'C4FM']],
     ['BR5BB', []],
+    ['BR5AD', ['FM']],
     ['BR5AF', []],
     ['BR5AO', []],
     ['BR5AR', ['FM']],
     ['BR5BB </script> $&', []],
-    ['节点 1903', []],
+    ['节点 1905', []],
   ])
   const repeaterEvents = /<script type="application\/json" id="repeater-events-data">([^<]*)<\/script>/.exec(repeaterPage.body)?.[1]
   assert.ok(repeaterEvents)

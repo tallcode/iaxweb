@@ -34,13 +34,18 @@ export function statusFingerprint(snapshot: StatusSnapshot): string {
 
 export function publicStatusSnapshot(
   snapshot: StatusSnapshot,
+  publicNodeIds: ReadonlySet<string>,
   listeners: ReadonlyMap<string, number> = new Map(),
   spotPublishingEnabled?: boolean,
 ): PublicStatusSnapshot {
-  return Object.fromEntries(Object.keys(snapshot).sort().map(node => [
-    node,
-    publicNodeStatus(snapshot[node]!, listeners.get(node), spotPublishingEnabled),
-  ]))
+  // Keep the full snapshot and its links intact for AI source attribution.
+  const nodes: PublicStatusSnapshot = {}
+  for (const node of publicNodeIds) {
+    const status = snapshot[node]
+    if (status)
+      nodes[node] = publicNodeStatus(status, publicNodeIds, listeners.get(node), spotPublishingEnabled)
+  }
+  return nodes
 }
 
 function normalizeForComparison(value: unknown): JsonValue {
@@ -58,7 +63,7 @@ function normalizeForComparison(value: unknown): JsonValue {
   return normalized
 }
 
-function publicNodeStatus(status: NodeStatus, listeners?: number, spotPublishingEnabled?: boolean): PublicNodeStatus {
+function publicNodeStatus(status: NodeStatus, publicNodeIds: ReadonlySet<string>, listeners?: number, spotPublishingEnabled?: boolean): PublicNodeStatus {
   const publicStatus: PublicNodeStatus = {}
   if (typeof status.AI === 'boolean')
     publicStatus.AI = status.AI
@@ -67,7 +72,7 @@ function publicNodeStatus(status: NodeStatus, listeners?: number, spotPublishing
   if (status.AUDIO !== undefined)
     publicStatus.AUDIO = status.AUDIO
   if (status.CONNS !== undefined)
-    publicStatus.CONNS = publicConnections(status.CONNS)
+    publicStatus.CONNS = publicConnections(status.CONNS, publicNodeIds)
   if (status.DESC !== undefined)
     publicStatus.DESC = status.DESC
   if (status.FREQ !== undefined)
@@ -77,7 +82,7 @@ function publicNodeStatus(status: NodeStatus, listeners?: number, spotPublishing
   if (status.LAST_TX_AT !== undefined)
     publicStatus.LAST_TX_AT = status.LAST_TX_AT
   if (status.LINK !== undefined)
-    publicStatus.LINK = status.LINK
+    publicStatus.LINK = status.LINK.filter(node => publicNodeIds.has(node))
   if (status.AUDIO === true)
     publicStatus.LISTENERS = listeners ?? 0
   if (status.LOCATION !== undefined)
@@ -95,10 +100,10 @@ function publicNodeStatus(status: NodeStatus, listeners?: number, spotPublishing
   return publicStatus
 }
 
-function publicConnections(connections: NodeStatusFields['CONNS']): Record<string, PublicConnectionStatus> {
+function publicConnections(connections: NodeStatusFields['CONNS'], publicNodeIds: ReadonlySet<string>): Record<string, PublicConnectionStatus> {
   const peers = isRecord(connections) ? connections : {}
   return Object.fromEntries(Object.keys(peers).sort()
-    .filter(node => isRecord(peers[node]) && peers[node].CSTATE === 'ESTABLISHED')
+    .filter(node => publicNodeIds.has(node) && isRecord(peers[node]) && peers[node].CSTATE === 'ESTABLISHED')
     .map(node => [node, { CSTATE: 'ESTABLISHED' }]))
 }
 

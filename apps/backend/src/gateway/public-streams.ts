@@ -10,6 +10,7 @@ interface AudioSource {
 }
 
 interface PublicStreamsOptions {
+  publicNodeIds: ReadonlySet<string>
   audioSources: ReadonlyMap<string, AudioSource>
   getNodeAudioFlags?: (nodeId: string) => { audioEnabled: boolean, aiEnabled: boolean } | undefined
   hasAiListener: (nodeId: string) => boolean
@@ -140,7 +141,9 @@ export class PublicStreams {
   }
 
   publishSpot(spot: SpotEvent): void {
-    this.broadcastStatus(JSON.stringify({ type: 'spot', ...spot }))
+    const visible = this.publicSpot(spot)
+    if (visible)
+      this.broadcastStatus(JSON.stringify({ type: 'spot', ...visible }))
   }
 
   publishNotices(notices: Notice[]): void {
@@ -159,7 +162,7 @@ export class PublicStreams {
   }
 
   private statusFrames(snapshot: StatusSnapshot): StatusFrames {
-    const nodes = publicStatusSnapshot(snapshot, this.audioListeners, this.options.spotPublishingEnabled)
+    const nodes = publicStatusSnapshot(snapshot, this.options.publicNodeIds, this.audioListeners, this.options.spotPublishingEnabled)
     const metadata: Record<string, Omit<PublicNodeStatus, keyof PublicStatusRuntimeSnapshot[string]>> = {}
     const runtime: PublicStatusRuntimeSnapshot = {}
     for (const [nodeId, status] of Object.entries(nodes)) {
@@ -198,11 +201,18 @@ export class PublicStreams {
     return true
   }
 
+  private publicSpot(spot: SpotEvent): SpotEvent | undefined {
+    const { publicNodeIds } = this.options
+    if (!publicNodeIds.has(spot.node))
+      return undefined
+    return spot.source && !publicNodeIds.has(spot.source) ? { ...spot, source: null } : spot
+  }
+
   private spotHistoryFrame(): string | null {
     if (!this.options.recentSpots)
       return null
     try {
-      const spots = this.options.recentSpots()
+      const spots = this.options.recentSpots().map(spot => this.publicSpot(spot)).filter(spot => spot !== undefined)
       return JSON.stringify({ type: 'history', spots } satisfies StatusStreamMessage)
     }
     catch (error) {

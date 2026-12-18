@@ -128,15 +128,22 @@ describe('status models', () => {
       1900: { NAME: 'BR5AI', ONLINE: false, TYPE: 'HUB' },
       1901: { NAME: 'br5ai', ONLINE: true, TYPE: 'REPEATER' },
       1902: { NAME: 'BR5BB', ONLINE: true, TX_SOURCE: 'local', TYPE: 'REPEATER' },
+      1903: { NAME: 'BR5AD', ONLINE: true, TYPE: 'REPEATER' },
     })
 
     expect(dots.map(({ callsign, state }) => [callsign, state])).toEqual([
       ['BR5AI', 'online'],
       ['BR5BB', 'local'],
+      ['BR5AD', 'online'],
       ['BR5AF', 'remote'],
       ['BR5AO', 'system'],
       ['BR5AR', 'offline'],
     ])
+  })
+
+  it('omits summary dots for repeaters outside the public snapshot', () => {
+    const dots = repeaterSummaryDots({ 1903: { NAME: 'BR5AD', ONLINE: false, TYPE: 'REPEATER' } })
+    expect(dots.map(dot => dot.label)).toEqual(['BR5AD · 离线'])
   })
 
   it('keeps static metadata and clears live fields after expiry', () => {

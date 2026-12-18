@@ -26,8 +26,11 @@ export function repeaterState(node: PublicNodeStatus | undefined): RepeaterState
 
 export function repeaterSummaryDots(snapshot: PublicStatusSnapshot) {
   const repeaters = Object.values(snapshot).filter(node => node.TYPE === 'REPEATER')
-  return REPEATER_CALLSIGNS.map((callsign) => {
-    const state = repeaterState(repeaters.find(node => normalizeRepeaterName(node.NAME) === callsign))
-    return { callsign, state, label: `${callsign} · ${repeaterStateLabels[state]}` }
+  return REPEATER_CALLSIGNS.flatMap((callsign) => {
+    const repeater = repeaters.find(node => normalizeRepeaterName(node.NAME) === callsign)
+    if (!repeater)
+      return []
+    const state = repeaterState(repeater)
+    return [{ callsign, state, label: `${callsign} · ${repeaterStateLabels[state]}` }]
   })
 }

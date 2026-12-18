@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const REPEATER_CALLSIGNS = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO', 'BR5AR'] as const
+export const REPEATER_CALLSIGNS = ['BR5AI', 'BR5BB', 'BR5AD', 'BR5AF', 'BR5AO', 'BR5AR'] as const
 export const REPEATER_PAGE_TITLE = '浙江省业余无线电联网中继列表'
 
 export function normalizeRepeaterName(name: string | undefined): string {

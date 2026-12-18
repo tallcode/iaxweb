@@ -50,6 +50,7 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
 
   const listenerCounts: number[] = []
   const streams = new PublicStreams({
+    publicNodeIds: new Set(['1234']),
     hasAiListener: () => false,
     audioSources: new Map([['1234', {
       currentState: { listeners: 1, online: true, speaking: false, type: 'state' as const },
@@ -93,6 +94,7 @@ test('status connections receive nodes before fresh spot history and subsequent 
   let recentSpots = [firstSpot]
   let historyReads = 0
   const streams = new PublicStreams({
+    publicNodeIds: new Set(['1234', '1235', 'alpha', 'bravo']),
     hasAiListener: () => false,
     audioSources: new Map(),
     recentSpots: () => {
@@ -148,6 +150,42 @@ test('status connections receive nodes before fresh spot history and subsequent 
   ])
 })
 
+test('applies the node allowlist to initial and live status and Spots', async (context) => {
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyWebsocket)
+  const snapshot: StatusSnapshot = {
+    1234: { CONNS: { 5678: { CSTATE: 'ESTABLISHED' } }, ONLINE: true },
+    5678: { ONLINE: true },
+  }
+  const spot = { at: '2026-11-23T00:00:00.000Z', callsign: 'BG5AAA', id: 'spot-1', node: '1234', source: '5678' }
+  const hiddenSpot = { ...spot, id: 'spot-2', node: '5678' }
+  const streams = new PublicStreams({
+    publicNodeIds: new Set(['1234']),
+    audioSources: new Map(),
+    hasAiListener: () => false,
+    recentSpots: () => [hiddenSpot, spot],
+  })
+  await app.register(registerWebSocketRoutes, { currentSnapshot: () => snapshot, streams })
+  await app.ready()
+  const client = await connectForVerification(app, '/status')
+  await verify(client)
+  streams.publishSnapshot({ ...snapshot, 5678: { ONLINE: false } })
+  streams.publishSnapshot({ ...snapshot, 1234: { ...snapshot[1234], ONLINE: false } })
+  streams.publishSpot(hiddenSpot)
+  streams.publishSpot(spot)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  client.socket.terminate()
+
+  assert.deepEqual(client.messages, [
+    { type: 'snapshot', nodes: { 1234: { CONNS: {}, ONLINE: true } } },
+    { type: 'history', spots: [{ ...spot, source: null }] },
+    { type: 'state', nodes: { 1234: { CONNS: {}, ONLINE: false } } },
+    { type: 'spot', ...spot, source: null },
+  ])
+  assert.equal(spot.source, '5678')
+})
+
 test('resuming AI reads and serializes Spot history once per broadcast, while new connections read fresh history', async (context) => {
   const app = Fastify()
   context.after(() => app.close())
@@ -160,6 +198,7 @@ test('resuming AI reads and serializes Spot history once per broadcast, while ne
   let failRead = false
   let spots: SpotEvent[] = []
   const streams = new PublicStreams({
+    publicNodeIds: new Set(['1234']),
     audioSources: new Map(),
     getNodeAudioFlags: () => flags,
     hasAiListener: () => flags.aiEnabled,
