@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import fastifyStatic from '@fastify/static'
-import { REPEATER_CALLSIGNS, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
+import { formatRepeaterEventDate, REPEATER_CALLSIGNS, REPEATER_NOTES, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 import { listRepeaters, renderRepeaterListData, renderRepeaterPageData } from '@iaxweb/contracts/node'
 import { GEOJSON_CACHE_CONTROL, IMMUTABLE_ASSET_OPTIONS } from './asset-cache.js'
 
@@ -33,7 +33,7 @@ interface StaticDocument {
 const REPEATER_PAGE = {
   path: '/repeaters',
   title: REPEATER_PAGE_TITLE,
-  description: '查阅浙江省业余无线电联网中继台的呼号、工作频率、频差、亚音和模式。',
+  description: '查阅浙江省业余无线电联网中继台的呼号、下行频率、频差、亚音和模式，了解 FM 与 C4FM 使用说明及中继大事记。',
 }
 
 const PUBLIC_PAGES: ReadonlyArray<{
@@ -82,27 +82,33 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
   const siteUrl = options.publicSiteUrl
   const repeaters = listRepeaters(options.nodeDefinitions)
-  const browserIndex = appendToHead(publicIndex, renderRepeaterPageData(repeaters, options.repeaterEvents))
+  const events = options.repeaterEvents ?? []
+  const browserIndex = appendToHead(publicIndex, renderRepeaterPageData(repeaters, events))
+  const crawlerHtml = appendToHead(renderRepeaterPage(repeaters, events, siteLayout), renderRepeaterListData(repeaters))
+  function crawlerDirectory(path: string, description: string) {
+    return publicPageHandler(siteUrl, path, replacePageMetadata(crawlerHtml, REPEATER_PAGE.title, description))
+  }
+
   const repeaterHtml = replacePageMetadata(browserIndex, REPEATER_PAGE.title, REPEATER_PAGE.description)
-  const repeaterPage = publicPageHandler(siteUrl, REPEATER_PAGE.path, repeaterHtml)
+  const repeaterPage = withCrawlerPage(
+    publicPageHandler(siteUrl, REPEATER_PAGE.path, repeaterHtml),
+    crawlerDirectory(REPEATER_PAGE.path, REPEATER_PAGE.description),
+  )
   app.get(REPEATER_PAGE.path, repeaterPage)
   app.get(`${REPEATER_PAGE.path}/`, repeaterPage)
 
   for (const page of PUBLIC_PAGES) {
     const html = replacePageMetadata(browserIndex, page.title, page.description)
-    const crawlerHtml = page.path === '/' && repeaters.length > 0
-      ? replacePageMetadata(renderRepeaterPage(repeaters, siteLayout), REPEATER_PAGE.title, page.description)
-      : undefined
-    const crawlerPage = crawlerHtml
-      ? publicPageHandler(siteUrl, page.path, appendToHead(crawlerHtml, renderRepeaterListData(repeaters)))
-      : undefined
-    const standardPage = publicPageHandler(siteUrl, page.path, html, crawlerPage)
+    const standardPage = publicPageHandler(siteUrl, page.path, html)
     const spotPage = page.path === '/' || page.path === '/map'
-      ? publicPageHandler(siteUrl, page.path, appendToHead(html, '<meta name="ai-spots" content="enabled">'), crawlerPage)
+      ? publicPageHandler(siteUrl, page.path, appendToHead(html, '<meta name="ai-spots" content="enabled">'))
       : undefined
     const handler = (request: FastifyRequest, reply: FastifyReply) =>
       (spotPage && options.isSpotPanelEnabled?.() ? spotPage : standardPage)(request, reply)
-    app.get(page.path, handler)
+    // Only the root gets the static directory. /topology always serves the live app.
+    app.get(page.path, page.path === '/' && (repeaters.length > 0 || events.length > 0)
+      ? withCrawlerPage(handler, crawlerDirectory(page.path, page.description))
+      : handler)
     for (const alias of page.aliases)
       app.get(alias, handler)
   }
@@ -151,13 +157,13 @@ function siteDocumentHandler(siteUrl: string | undefined, render: (origin: strin
   }
 }
 
-function publicPageHandler(siteUrl: string | undefined, path: string, html: string, crawlerPage?: ReturnType<typeof siteDocumentHandler>) {
-  const browserPage = siteDocumentHandler(siteUrl, origin => createDocument(origin
+function publicPageHandler(siteUrl: string | undefined, path: string, html: string) {
+  return siteDocumentHandler(siteUrl, origin => createDocument(origin
     ? appendToHead(html, `<link rel="canonical" href="${escapeMarkup(new URL(path, origin).href)}">`)
     : html))
-  if (!crawlerPage)
-    return browserPage
+}
 
+function withCrawlerPage(browserPage: ReturnType<typeof siteDocumentHandler>, crawlerPage: ReturnType<typeof siteDocumentHandler>) {
   return (request: FastifyRequest, reply: FastifyReply): FastifyReply => {
     reply.header('vary', 'User-Agent')
     const userAgent = request.headers['user-agent'] ?? ''
@@ -207,13 +213,18 @@ function escapeMarkup(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
-function renderRepeaterPage(repeaters: RepeaterInfo[], siteLayout: SiteLayout): string {
-  const items = repeaters.map(({ name, frequency, offset, tone }) => `      <li>
+function renderRepeaterPage(repeaters: RepeaterInfo[], events: readonly RepeaterEvent[], siteLayout: SiteLayout): string {
+  const items = repeaters.map(({ name, frequency, offset, tone, modes }) => `      <li>
         <a class="repeater-card" href="/topology">
-          <h2 class="repeater-name">${escapeMarkup(name)}</h2>
+          <div class="repeater-identity">
+            <h2 class="repeater-name">${escapeMarkup(name)}</h2>
+            <ul class="repeater-modes" role="list" aria-label="模式">
+              ${(modes.length ? modes : ['未配置']).map(mode => `<li class="repeater-mode" data-mode="${escapeMarkup(mode)}">${escapeMarkup(mode)}</li>`).join('\n              ')}
+            </ul>
+          </div>
           <dl class="repeater-details">
             <div class="repeater-frequency">
-              <dt>工作频率</dt>
+              <dt>下行频率</dt>
               <dd>${escapeMarkup(frequency)}</dd>
             </div>
             <div>
@@ -227,6 +238,23 @@ function renderRepeaterPage(repeaters: RepeaterInfo[], siteLayout: SiteLayout): 
           </dl>
         </a>
       </li>`).join('\n')
+  const directory = items
+    ? `<ul class="repeater-list" role="list">
+${items}
+    </ul>
+    <p class="repeater-note">${REPEATER_NOTES.map(note => `* ${escapeMarkup(note)}`).join('<br>\n')}</p>`
+    : '<p class="repeater-empty">暂无中继台资料</p>'
+  const timeline = events.length
+    ? `<section class="repeater-timeline" aria-labelledby="repeater-timeline-title">
+      <h2 id="repeater-timeline-title">中继大事记</h2>
+      <ol class="repeater-timeline-list" role="list">
+${events.map(event => `        <li class="repeater-timeline-event">
+          <time datetime="${escapeMarkup(event.date)}">${escapeMarkup(formatRepeaterEventDate(event.date))}</time>
+          <p>${escapeMarkup(event.description)}</p>
+        </li>`).join('\n')}
+      </ol>
+    </section>`
+    : ''
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -243,9 +271,8 @@ ${siteLayout.styles}
     <header class="page-heading">
       <h1>${REPEATER_PAGE.title}</h1>
     </header>
-    <ul class="repeater-list" role="list">
-${items}
-    </ul>
+    ${directory}
+    ${timeline}
   </main>
   ${siteLayout.footer}
 </body>

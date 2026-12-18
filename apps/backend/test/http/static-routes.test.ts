@@ -29,7 +29,10 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const app = Fastify()
   context.after(() => app.close())
   await app.register(fastifyCompress)
-  const events = [{ date: '2025-06-28', description: 'BR5AI 中继正式启用。' }]
+  const events = [
+    { date: '2026-05-04', description: 'BR5AI & BR5BB <首次互联>' },
+    { date: '2025-06-28', description: 'BR5AI 中继正式启用。' },
+  ]
   let spotsEnabled = true
   await app.register(registerStaticRoutes, {
     adminRoot,
@@ -66,16 +69,20 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
       ['BR5AR', '未配置', '未配置', '未配置'],
       ['BR5BB </script> $&', '145.480 MHz', '未配置', 'TSQ 107.2 Hz'],
       ['节点 1905', '未配置', '未配置', '未配置'],
-    ].map(([name, frequency, offset, tone]) => ({
-      '@type': 'Place',
-      'name': name,
-      'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}`,
-      'additionalProperty': [
-        { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
-        { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
-        { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
-      ],
-    })),
+    ].map(([name, frequency, offset, tone]) => {
+      const modes = name === 'BR5AI' ? ['FM', 'C4FM'] : name === 'BR5AD' || name === 'BR5AR' ? ['FM'] : []
+      return {
+        '@type': 'Place',
+        'name': name,
+        'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}，模式 ${modes.join('/') || '未配置'}`,
+        'additionalProperty': [
+          { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
+          { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
+          { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
+          { '@type': 'PropertyValue', 'propertyID': 'mode', 'name': '模式', 'value': modes },
+        ],
+      }
+    }),
   }
   assert.equal(publicIndex.split('</head>')[1], publicTemplate.split('</head>')[1])
   assert.ok(publicIndex.includes('src="https://cdn.example.test/assets/app.js"'))
@@ -120,20 +127,26 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const navigation = /<nav\b[^>]*>([\s\S]*?)<\/nav>/.exec(crawlerBody)?.[1]
   assert.ok(navigation)
   assert.deepEqual([...navigation.matchAll(/href="([^"]+)"/g)].map(link => link[1]), ['/topology', '/map', '/stats'])
-  const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
+  const repeaterCards = [...crawlerBody.matchAll(/<a class="repeater-card" href="([^"]+)">\s*<div class="repeater-identity">\s*<h2 class="repeater-name">([^<]+)<\/h2>/g)]
   const repeaterNames = repeaterCards.map(match => match[2])
   assert.deepEqual(repeaterNames, ['BR5AI', 'BR5BB', 'BR5AD', 'BR5AF', 'BR5AO', 'BR5AR', 'BR5BB &lt;/script&gt; $&amp;', '节点 1905'])
   assert.ok(repeaterCards.every(match => match[1] === '/topology'))
   assert.match(crawlerBody, /<footer class="site-footer">\s*<a href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*>浙ICP备20025327号-6<\/a>/)
-  assert.match(crawlerBody, /<dt>工作频率<\/dt>\s*<dd>145\.400 MHz<\/dd>/)
+  assert.match(crawlerBody, /<dt>下行频率<\/dt>\s*<dd>145\.400 MHz<\/dd>/)
   assert.match(crawlerBody, /<dt>频差<\/dt>\s*<dd>-0\.6 MHz<\/dd>/)
   assert.match(crawlerBody, /<dt>亚音<\/dt>\s*<dd>TSQ 88\.5 Hz<\/dd>/)
-  assert.doesNotMatch(crawlerBody, /<dt>模式<\/dt>/)
+  assert.ok(crawlerBody.includes('data-mode="FM">FM</li>'))
+  assert.ok(crawlerBody.includes('data-mode="C4FM">C4FM</li>'))
+  assert.ok(crawlerBody.includes('上行频率（用户电台发射频率）= 下行频率 + 表中频差'))
+  assert.ok(crawlerBody.includes('TSQ 表示 FM 收发均需启用亚音（CTCSS）'))
+  assert.ok(crawlerBody.includes('用 FM 接收 C4FM/FM 双模式中继时'))
+  assert.ok(crawlerBody.includes('中继大事记'))
+  assert.ok(crawlerBody.includes('<time datetime="2026-05-04">2026年05月04日</time>'))
+  assert.ok(crawlerBody.includes('BR5AI &amp; BR5BB &lt;首次互联&gt;'))
+  assert.ok(crawlerBody.indexOf('2025年06月28日') > crawlerBody.indexOf('2026年05月04日'))
   assert.ok(!crawlerBody.includes('浙江 HUB'))
   assert.ok(!crawlerBody.includes('public app'))
   assert.ok(!crawlerBody.includes('<script'))
-  assert.equal((await app.inject({ headers: crawlerHeaders, url: '/topology' })).body, crawlerResponse.body)
-  assert.ok((await app.inject({ headers: crawlerHeaders, url: '/map' })).body.includes('public app'))
   const repeaterPage = await app.inject('/repeaters')
   assert.equal(repeaterPage.statusCode, 200)
   assert.ok(repeaterPage.body.includes('<link rel="canonical" href="https://radio.example.test/repeaters">'))
@@ -163,8 +176,13 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.doesNotMatch(crawlerResponse.body, /<script type="module"/)
   assert.equal((await app.inject('/api/repeaters')).statusCode, 404)
   assert.notEqual(repeaterPage.headers.etag, crawlerResponse.headers.etag)
-  assert.doesNotMatch(String(repeaterPage.headers.vary), /\buser-agent\b/i)
-  assert.equal((await app.inject({ headers: crawlerHeaders, url: '/repeaters/' })).body, repeaterPage.body)
+  assert.match(String(repeaterPage.headers.vary), /\buser-agent\b/i)
+  for (const url of ['/repeaters', '/repeaters/']) {
+    const directory = await app.inject({ headers: crawlerHeaders, url })
+    assert.ok(directory.body.includes('<link rel="canonical" href="https://radio.example.test/repeaters">'))
+    assert.equal(directory.body.split('</head>')[1], crawlerBody)
+    assert.doesNotMatch(directory.body, /<script type="module"/)
+  }
   const crawlerNotModified = await app.inject({
     headers: { ...crawlerHeaders, 'if-none-match': crawlerResponse.headers.etag },
     url: '/',
@@ -191,6 +209,12 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     ['/stats/', '/stats', '浙江业余无线电中继台通联统计'],
   ] as const) {
     const response = await app.inject(route)
+    if (route !== '/') {
+      const crawler = await app.inject({ headers: crawlerHeaders, url: route })
+      assert.equal(crawler.body, response.body)
+      assert.equal(crawler.headers.etag, response.headers.etag)
+      assert.doesNotMatch(String(crawler.headers.vary), /\buser-agent\b/i)
+    }
     assert.ok(response.body.includes(`<link rel="canonical" href="https://radio.example.test${canonical}">`))
     assert.deepEqual([...response.body.matchAll(/<title>([^<]+)<\/title>/g)].map(entry => entry[1]), [title])
     assert.equal([...response.body.matchAll(/name="description"/g)].length, 1)
@@ -240,5 +264,8 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   assert.match(emptyRepeaterPage.body, /id="repeater-list-data">[^<]*"itemListElement":\[\]/)
   assert.match(emptyRepeaterPage.body, /id="repeater-events-data">\[\]<\/script>/)
   assert.ok(emptyRepeaterPage.body.includes('href="https://radio.example.test/repeaters"'))
+  const emptyDirectory = await inferred.inject({ headers: crawlerHeaders, url: '/repeaters' })
+  assert.ok(emptyDirectory.body.includes('暂无中继台资料'))
+  assert.ok(!emptyDirectory.body.includes('<section class="repeater-timeline"'))
   assert.ok((await inferred.inject({ headers, url: '/robots.txt' })).body.includes('Sitemap: https://radio.example.test/sitemap.xml'))
 })

@@ -2,6 +2,16 @@ import { z } from 'zod'
 
 export const REPEATER_CALLSIGNS = ['BR5AI', 'BR5BB', 'BR5AD', 'BR5AF', 'BR5AO', 'BR5AR'] as const
 export const REPEATER_PAGE_TITLE = '浙江省业余无线电联网中继列表'
+export const REPEATER_NOTES = [
+  '下行频率即用户电台的接收频率。上行频率（用户电台发射频率）= 下行频率 + 表中频差（保留正负号）。',
+  'TSQ 表示 FM 收发均需启用亚音（CTCSS），亚音频率以表中标注为准。',
+  '用 FM 接收 C4FM/FM 双模式中继时，启用接收亚音可避免接收机因 C4FM 信号而误开静噪门。',
+] as const
+
+export function formatRepeaterEventDate(date: string): string {
+  const [year, month, day] = date.split('-')
+  return `${year}年${month}月${day}日`
+}
 
 export function normalizeRepeaterName(name: string | undefined): string {
   return name?.trim().toUpperCase() ?? ''

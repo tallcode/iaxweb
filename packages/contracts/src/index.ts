@@ -74,10 +74,12 @@ export {
   REVIEW_CALLSIGN_REQUIRED_MESSAGE,
 } from './callsign.js'
 export {
+  formatRepeaterEventDate,
   normalizeRepeaterName,
   parseRepeaterEvents,
   parseRepeaterList,
   REPEATER_CALLSIGNS,
+  REPEATER_NOTES,
   REPEATER_PAGE_TITLE,
   type RepeaterEvent,
   type RepeaterList,

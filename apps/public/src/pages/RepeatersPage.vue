@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { parseRepeaterEvents, parseRepeaterList, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
+import { formatRepeaterEventDate, parseRepeaterEvents, parseRepeaterList, REPEATER_NOTES, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 
 const directory = parseRepeaterList(document.getElementById('repeater-list-data')?.textContent ?? '')
 const events = parseRepeaterEvents(document.getElementById('repeater-events-data')?.textContent ?? '')
@@ -16,11 +16,6 @@ const rows = (directory?.itemListElement ?? []).map(({ name, additionalProperty 
     details: additionalProperty.filter(property => property.propertyID !== 'mode'),
   }
 })
-
-function formatEventDate(date: string): string {
-  const [year, month, day] = date.split('-')
-  return `${year}年${month}月${day}日`
-}
 </script>
 
 <template>
@@ -56,9 +51,9 @@ function formatEventDate(date: string): string {
       暂无中继台资料
     </p>
     <p v-if="rows.length" class="repeater-note">
-      * 下行频率即用户电台的接收频率。上行频率（用户电台发射频率）= 下行频率 + 表中频差（保留正负号）。<br>
-      * TSQ 表示 FM 收发均需启用亚音（CTCSS），亚音频率以表中标注为准。<br>
-      * 用 FM 接收 C4FM/FM 双模式中继时，启用接收亚音可避免接收机因 C4FM 信号而误开静噪门。
+      <template v-for="(note, index) in REPEATER_NOTES" :key="note">
+        <br v-if="index">* {{ note }}
+      </template>
     </p>
     <section v-if="events.length" class="repeater-timeline" aria-labelledby="repeater-timeline-title">
       <h2 id="repeater-timeline-title">
@@ -66,7 +61,7 @@ function formatEventDate(date: string): string {
       </h2>
       <ol class="repeater-timeline-list" role="list">
         <li v-for="(event, index) in events" :key="index" class="repeater-timeline-event">
-          <time :datetime="event.date">{{ formatEventDate(event.date) }}</time>
+          <time :datetime="event.date">{{ formatRepeaterEventDate(event.date) }}</time>
           <p>{{ event.description }}</p>
         </li>
       </ol>

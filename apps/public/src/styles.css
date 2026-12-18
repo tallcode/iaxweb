@@ -4,7 +4,6 @@
 :root {
   --app-height: 100vh;
   --status-dot-size: 0.55rem;
-  --status-online: #4bc88b;
   --status-offline: #6c7787;
   --status-local: #ffb44a;
   --status-remote: #62a8ff;

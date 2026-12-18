@@ -27,7 +27,7 @@ export function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
     })
 }
 
-export function renderRepeaterListData(repeaters: RepeaterInfo[], includeMode = false): string {
+export function renderRepeaterListData(repeaters: RepeaterInfo[]): string {
   const list: RepeaterList = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -37,14 +37,13 @@ export function renderRepeaterListData(repeaters: RepeaterInfo[], includeMode = 
         { '@type': 'PropertyValue', 'propertyID': 'frequency', 'name': '工作频率', 'value': frequency },
         { '@type': 'PropertyValue', 'propertyID': 'offset', 'name': '频差', 'value': offset },
         { '@type': 'PropertyValue', 'propertyID': 'tone', 'name': '亚音', 'value': tone },
+        { '@type': 'PropertyValue', 'propertyID': 'mode', 'name': '模式', 'value': modes },
       ]
-      if (includeMode)
-        additionalProperty.push({ '@type': 'PropertyValue', 'propertyID': 'mode', 'name': '模式', 'value': modes })
 
       return {
         '@type': 'Place',
         'name': name,
-        'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}${includeMode ? `，模式 ${modes.join('/') || '未配置'}` : ''}`,
+        'description': `频率 ${frequency}，频差 ${offset}，亚音 ${tone}，模式 ${modes.join('/') || '未配置'}`,
         additionalProperty,
       }
     }),
@@ -53,7 +52,7 @@ export function renderRepeaterListData(repeaters: RepeaterInfo[], includeMode = 
 }
 
 export function renderRepeaterPageData(repeaters: RepeaterInfo[], events: readonly RepeaterEvent[] = []): string {
-  return `${renderRepeaterListData(repeaters, true)}\n  ${renderJsonScript('repeater-events-data', 'application/json', events)}`
+  return `${renderRepeaterListData(repeaters)}\n  ${renderJsonScript('repeater-events-data', 'application/json', events)}`
 }
 
 function renderJsonScript(id: string, type: string, data: RepeaterList | readonly RepeaterEvent[]): string {
