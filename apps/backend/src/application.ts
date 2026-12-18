@@ -147,6 +147,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   }
   app.register(registerStaticRoutes, {
     adminRoot: resolve(repositoryRoot, 'apps/admin/dist'),
+    isSpotPanelEnabled: () => audioRuntime.spotsEnabled,
     nodeDefinitions,
     publicRoot: resolve(repositoryRoot, 'apps/public/dist'),
     repeaterEvents,

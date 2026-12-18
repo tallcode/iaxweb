@@ -18,7 +18,8 @@ const isMobile = useMobileLayout()
 const isStatsPage = computed(() => route.name === 'stats')
 const isRepeatersPage = computed(() => route.name === 'repeaters')
 const hasDocumentScroll = computed(() => isStatsPage.value || isRepeatersPage.value)
-const showSpotPanel = computed(() => aiSpotEnabled.value && !hasDocumentScroll.value)
+const initialSpots = document.querySelector('meta[name="ai-spots"][content="enabled"]') !== null
+const showSpotPanel = computed(() => !hasDocumentScroll.value && (hasInitialSnapshot.value ? aiSpotEnabled.value : initialSpots))
 const headerRepeaters = computed(() => repeaterSummaryDots(statusSnapshot.value))
 const audioPlayer = new AudioStreamPlayer()
 

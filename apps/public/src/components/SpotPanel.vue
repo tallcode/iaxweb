@@ -80,7 +80,7 @@ function relativeTime(iso: string): string {
 </script>
 
 <template>
-  <aside class="spot-panel" :class="{ 'has-source-column': showSource }" aria-label="AI Spots 最近呼号">
+  <aside class="spot-panel" :class="{ 'has-source-column': showSource }" :aria-busy="!historyReady" aria-label="AI Spots 最近呼号">
     <div class="spot-panel-heading">
       <h2 class="spot-panel-title">
         AI Spots
@@ -109,8 +109,8 @@ function relativeTime(iso: string): string {
         <time class="spot-time" :datetime="spot.at">{{ relativeTime(spot.at) }}</time>
       </li>
     </ul>
-    <p v-else-if="historyReady" class="spot-empty">
-      暂无呼号
+    <p v-else class="spot-empty">
+      {{ historyReady ? '暂无呼号' : '' }}
     </p>
   </aside>
 </template>

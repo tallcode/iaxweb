@@ -26,7 +26,7 @@ export default defineConfig({
       async configureServer(server) {
         const { tsImport } = await import('tsx/esm/api')
         const { loadDevRepeaterData }: typeof import('./build/repeater-data.js') = await tsImport('./build/repeater-data.ts', import.meta.url)
-        repeaterData = loadDevRepeaterData(message => server.config.logger.warn(message))
+        repeaterData = loadDevRepeaterData(message => server.config.logger.warn(message), server.config.mode)
       },
       transformIndexHtml(html) {
         return html.replace('</head>', () => `  ${repeaterData}\n  </head>`)

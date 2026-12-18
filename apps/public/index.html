@@ -10,6 +10,18 @@
     />
     <title>iaxweb</title>
     <script>
+      // Start the handshake while the browser loads the application.
+      {
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+        const socket = new WebSocket(protocol + '//' + location.host + '/status')
+        const pending = { socket }
+        socket.onmessage = (event) => {
+          pending.challenge = event
+        }
+        window.__initialStatus = pending
+      }
+    </script>
+    <script>
       !(function (p) {
         'use strict'
         !(function (t) {

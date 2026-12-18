@@ -483,6 +483,8 @@ test('returns the newest effective spot per callsign and excludes N0CALL', () =>
   repository.updateAutomaticCallsign(unknown)
   repository.updateManualReview(reviewed.id, { callsign: 'N0CALL' })
 
+  assert.deepEqual(repository.recentSpots(1).map(spot => spot.id), [second.id])
+  assert.deepEqual(repository.recentSpots(2).map(spot => spot.id), [second.id, unknown.id])
   assert.deepEqual(repository.recentSpots(), [{
     at: second.timestamp,
     callsign: 'BG5AAA',

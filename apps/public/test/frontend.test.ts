@@ -22,6 +22,30 @@ class FakeSocket extends EventTarget {
 }
 
 describe('reconnecting WebSocket', () => {
+  it('takes over a preconnected socket and verifies the buffered challenge once', () => {
+    const socket = Object.assign(new FakeSocket(), { readyState: WebSocket.OPEN })
+    const createSocket = vi.fn(() => new FakeSocket())
+    const onOpen = vi.fn()
+    const onMessage = vi.fn()
+    const connection = new ReconnectingWebSocket('/status', {
+      createSocket,
+      onMessage,
+      onOpen,
+      url: () => 'ws://example/status',
+    })
+    const challenge = new MessageEvent('message', {
+      data: JSON.stringify({ type: 'challenge', nonce: '0123456789abcdef0123456789abcdef' }),
+    })
+    connection.start({ socket: socket as unknown as WebSocket, challenge })
+    expect(createSocket).not.toHaveBeenCalled()
+    expect(onOpen).toHaveBeenCalledOnce()
+    expect(socket.sent.map(message => JSON.parse(message))).toEqual([{ type: 'verify', proof: '86d04db5' }])
+    expect(onMessage).not.toHaveBeenCalled()
+    socket.dispatchEvent(new MessageEvent('message', { data: 'snapshot' }))
+    expect(onMessage).toHaveBeenCalledOnce()
+    connection.stop()
+  })
+
   it('verifies the initial challenge without forwarding it to the message handler', () => {
     const socket = new FakeSocket()
     const onMessage = vi.fn()

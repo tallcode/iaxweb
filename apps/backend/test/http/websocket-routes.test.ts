@@ -84,7 +84,7 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
   status.socket.terminate()
 })
 
-test('status connections receive fresh spot history once, followed by node and live spot updates', async (context) => {
+test('status connections receive nodes before fresh spot history and subsequent live updates', async (context) => {
   const app = Fastify()
   context.after(() => app.close())
   await app.register(fastifyWebsocket)
@@ -139,10 +139,10 @@ test('status connections receive fresh spot history once, followed by node and l
   const state = { type: 'state', nodes: { 1234: { CONNS: connections, LISTENERS: 1, ONLINE: true } } }
   const remaining = [state, { type: 'snapshot', nodes: {} }, { type: 'spot', ...spot }]
   assert.equal(historyReads, 2)
-  assert.deepEqual(oldClient.messages, [{ type: 'history', spots: [firstSpot] }, full, ...remaining])
+  assert.deepEqual(oldClient.messages, [full, { type: 'history', spots: [firstSpot] }, ...remaining])
   assert.deepEqual(newClient.messages, [
-    { type: 'history', spots: [nextSpot, firstSpot] },
     { type: 'snapshot', nodes: { 1234: { ...full.nodes[1234], NAME: 'Pending name' } } },
+    { type: 'history', spots: [nextSpot, firstSpot] },
     full,
     ...remaining,
   ])
@@ -203,7 +203,9 @@ test('resuming AI reads and serializes Spot history once per broadcast, while ne
 
   spots = []
   const third = await connectForVerification(app, '/status')
-  assert.deepEqual(await verify(third), { type: 'history', spots: [] })
+  assert.deepEqual(await verify(third), { type: 'snapshot', nodes: { 1234: { AI: true, AI_SPOT: true, ONLINE: true } } })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.deepEqual(third.messages[1], { type: 'history', spots: [] })
   assert.equal(historyReads, 4)
   flags.aiEnabled = false
   streams.publishSnapshot(snapshot)

@@ -1,4 +1,6 @@
 .spot-panel {
+  --spot-item-height: 36px;
+
   grid-area: spot;
   display: flex;
   flex-direction: column;
@@ -51,8 +53,6 @@
 }
 
 .spot-list {
-  --spot-item-height: 36px;
-
   flex: 1;
   min-height: 0;
   margin: 0;
@@ -226,6 +226,13 @@
     margin: 0;
     font-size: 0.65rem;
     text-align: left;
+  }
+}
+
+@media (orientation: portrait) {
+  .map-shell.is-mobile .spot-list,
+  .map-shell.is-mobile .spot-empty {
+    height: var(--spot-item-height);
   }
 }
 

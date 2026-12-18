@@ -50,6 +50,10 @@ export class AudioRuntime {
     return this.sources.size > 0 && [...this.sources.values()].every(source => source.natsConnected)
   }
 
+  get spotsEnabled(): boolean {
+    return this.options.spotPublishingEnabled && [...this.nodes.values()].some(node => node.aiEnabled)
+  }
+
   list(): AdminAudioNode[] {
     return [...this.nodes.values()]
       .filter(node => this.options.nodeDefinitions[node.id]?.TYPE === 'HUB')

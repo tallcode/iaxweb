@@ -6,6 +6,11 @@ export interface SocketLike extends EventTarget {
   send: (data: string) => void
 }
 
+export interface InitialSocket {
+  socket: WebSocket
+  challenge?: MessageEvent<string>
+}
+
 export interface ReconnectingWebSocketOptions {
   binaryType?: BinaryType
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
@@ -56,11 +61,11 @@ export class ReconnectingWebSocket {
     })
   }
 
-  start(): void {
+  start(initial?: InitialSocket): void {
     if (this.active)
       return
     this.active = true
-    this.connect()
+    this.connect(initial && initial.socket.readyState <= WebSocket.OPEN ? initial : undefined)
   }
 
   stop(code = 1000, reason = 'Client stopped'): void {
@@ -78,18 +83,18 @@ export class ReconnectingWebSocket {
     this.failures = 0
   }
 
-  private connect(): void {
+  private connect(initial?: InitialSocket): void {
     if (!this.active)
       return
 
-    const socket = this.createSocket(this.url())
+    const socket = initial?.socket ?? this.createSocket(this.url())
     if (this.binaryType)
       socket.binaryType = this.binaryType
     this.socket = socket
 
     let firstMessage = true
     socket.addEventListener('open', () => this.onOpen())
-    socket.addEventListener('message', (event) => {
+    const receive = (event: Event) => {
       if (this.socket !== socket)
         return
 
@@ -103,7 +108,8 @@ export class ReconnectingWebSocket {
         }
       }
       this.onMessage(message)
-    })
+    }
+    socket.addEventListener('message', receive)
     socket.addEventListener('error', () => socket.close())
     socket.addEventListener('close', (event) => {
       if (!this.active || this.socket !== socket)
@@ -131,6 +137,13 @@ export class ReconnectingWebSocket {
         this.connect()
       }, delay)
     })
+
+    // The server waits for verification, so at most the challenge can arrive early.
+    if (initial && initial.socket.readyState === WebSocket.OPEN) {
+      this.onOpen()
+      if (initial.challenge)
+        receive(initial.challenge)
+    }
   }
 }
 

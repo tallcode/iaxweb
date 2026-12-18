@@ -28,33 +28,31 @@ export class SqlitePublicRecordQueries implements PublicRecordQueries {
   recentSpots(limit: number = 30): StoredSpot[] {
     if (!Number.isInteger(limit) || limit < 1)
       throw new Error('Spot limit must be a positive integer')
+    // Walk the capture index newest first and stop as soon as the initial
+    // WebSocket history is full. The view already normalizes callsigns.
     const rows = this.database.prepare(`
-      WITH ranked AS (
-        SELECT
-          id,
-          node_id,
-          source_repeater_id,
-          captured_at,
-          effective_callsign,
-          ROW_NUMBER() OVER (
-            PARTITION BY effective_callsign COLLATE NOCASE
-            ORDER BY captured_at DESC, id DESC
-          ) AS row_number
-        FROM ai_segments_effective
-        WHERE effective_callsign <> ?
-      )
       SELECT id, node_id, source_repeater_id, captured_at, effective_callsign
-      FROM ranked
-      WHERE row_number = 1
+      FROM ai_segments_effective
+      WHERE effective_callsign <> ?
       ORDER BY captured_at DESC, id DESC
-      LIMIT ?
-    `).all(NO_CALLSIGN, limit)
-    return rows.map(row => ({
-      at: requiredString(row.captured_at),
-      callsign: requiredString(row.effective_callsign),
-      id: requiredString(row.id),
-      node: requiredString(row.node_id),
-      source: nullableString(row.source_repeater_id),
-    }))
+    `).iterate(NO_CALLSIGN)
+    const seen = new Set<string>()
+    const spots: StoredSpot[] = []
+    for (const row of rows) {
+      const callsign = requiredString(row.effective_callsign)
+      if (seen.has(callsign))
+        continue
+      seen.add(callsign)
+      spots.push({
+        at: requiredString(row.captured_at),
+        callsign,
+        id: requiredString(row.id),
+        node: requiredString(row.node_id),
+        source: nullableString(row.source_repeater_id),
+      })
+      if (spots.length === limit)
+        break
+    }
+    return spots
   }
 }

@@ -61,7 +61,8 @@ export const useStatusStore = defineStore('status', () => {
         applySpot(spot)
       },
       onSpotHistory: (spots) => {
-        spotsById.value = new Map()
+        if (hasInitialSnapshot.value && !aiSpotEnabled.value)
+          return
         spots.forEach(applySpot)
         spotHistoryReady.value = true
       },

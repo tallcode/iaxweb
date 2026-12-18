@@ -30,8 +30,10 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   context.after(() => app.close())
   await app.register(fastifyCompress)
   const events = [{ date: '2025-06-28', description: 'BR5AI 中继正式启用。' }]
+  let spotsEnabled = true
   await app.register(registerStaticRoutes, {
     adminRoot,
+    isSpotPanelEnabled: () => spotsEnabled,
     nodeDefinitions: parseNodeDefinitions({
       1801: { NAME: 'BR5AF', TYPE: 'REPEATER' },
       1802: { NAME: 'BR5AO', TYPE: 'REPEATER' },
@@ -84,6 +86,15 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   })
   assert.equal(notModified.statusCode, 304)
   assert.equal(notModified.body, '')
+  const spotMeta = '<meta name="ai-spots" content="enabled">'
+  assert.ok(publicIndex.includes(spotMeta))
+  assert.ok((await app.inject('/map/')).body.includes(spotMeta))
+  assert.ok(!(await app.inject('/stats')).body.includes(spotMeta))
+  spotsEnabled = false
+  const withoutSpots = await app.inject({ headers: { 'if-none-match': publicResponse.headers.etag }, url: '/' })
+  assert.equal(withoutSpots.statusCode, 200)
+  assert.ok(!withoutSpots.body.includes(spotMeta))
+  spotsEnabled = true
   const crawlerHeaders = { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
   const crawlerResponse = await app.inject({
     headers: { ...crawlerHeaders, 'if-none-match': publicResponse.headers.etag },

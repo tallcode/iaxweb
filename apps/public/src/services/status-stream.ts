@@ -1,6 +1,13 @@
 import type { Notice, PublicStatusRuntimeSnapshot, PublicStatusSnapshot, SpotEvent } from '@iaxweb/contracts'
+import type { InitialSocket } from './reconnecting-websocket'
 import { spotEventSchema, statusStreamMessageSchema } from '@iaxweb/contracts'
 import { ReconnectingWebSocket } from './reconnecting-websocket'
+
+declare global {
+  interface Window {
+    __initialStatus?: InitialSocket
+  }
+}
 
 interface StatusStreamOptions {
   onConnecting: () => void
@@ -36,7 +43,11 @@ export class StatusStreamClient {
   }
 
   start(): void {
-    this.connection.start()
+    const initial = window.__initialStatus
+    delete window.__initialStatus
+    if (initial)
+      initial.socket.onmessage = null
+    this.connection.start(initial)
   }
 
   stop(): void {

@@ -12,6 +12,7 @@ import { GEOJSON_CACHE_CONTROL, IMMUTABLE_ASSET_OPTIONS } from './asset-cache.js
 
 interface StaticRoutesOptions {
   adminRoot: string
+  isSpotPanelEnabled?: () => boolean
   nodeDefinitions: NodeDefinitions
   publicRoot: string
   publicCdnUrl?: string
@@ -95,7 +96,12 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
     const crawlerPage = crawlerHtml
       ? publicPageHandler(siteUrl, page.path, appendToHead(crawlerHtml, renderRepeaterListData(repeaters)))
       : undefined
-    const handler = publicPageHandler(siteUrl, page.path, html, crawlerPage)
+    const standardPage = publicPageHandler(siteUrl, page.path, html, crawlerPage)
+    const spotPage = page.path === '/' || page.path === '/map'
+      ? publicPageHandler(siteUrl, page.path, appendToHead(html, '<meta name="ai-spots" content="enabled">'), crawlerPage)
+      : undefined
+    const handler = (request: FastifyRequest, reply: FastifyReply) =>
+      (spotPage && options.isSpotPanelEnabled?.() ? spotPage : standardPage)(request, reply)
     app.get(page.path, handler)
     for (const alias of page.aliases)
       app.get(alias, handler)

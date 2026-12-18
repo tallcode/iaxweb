@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('replaces spot history on reconnect and applies subsequent live corrections and removals', async () => {
+it('merges spot history by ID on reconnect and applies live corrections and removals', async () => {
   vi.useFakeTimers()
   const sockets: EventTarget[] = []
   vi.stubGlobal('WebSocket', class extends EventTarget {
@@ -21,7 +21,7 @@ it('replaces spot history on reconnect and applies subsequent live corrections a
     close(): void {}
   })
   const first = { id: 'first', node: '1900', callsign: 'BG5AAA', at: '2026-11-17T00:00:00.000Z' }
-  const next = { ...first, id: 'second', callsign: 'BG5BBB' }
+  const next = { ...first, id: 'second', callsign: 'BG5BBB', at: '2026-11-17T00:01:00.000Z' }
   const fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
   setActivePinia(createPinia())
@@ -50,19 +50,25 @@ it('replaces spot history on reconnect and applies subsequent live corrections a
     sockets[1]!.dispatchEvent(new Event('open'))
     send(runtime)
     expect(store.connectionState).toBe('invalid-data')
-    send({ type: 'history', spots: [next] })
-    expect(store.recentSpots).toEqual([next])
     send(snapshot)
+    expect(store.connectionState).toBe('ready')
+    send({ type: 'history', spots: [next] })
+    expect(store.recentSpots).toEqual([next, first])
+    send({ type: 'history', spots: [] })
+    expect(store.recentSpots).toEqual([next, first])
     sendSpot({ ...next, callsign: 'BG5ABC' })
+    send({ type: 'history', spots: [{ ...next, at: first.at }] })
     send({ type: 'snapshot', nodes: { 1900: { AI: true, NAME: 'Updated Hub', ONLINE: false } } })
-    expect(store.recentSpots.map(spot => spot.callsign)).toEqual(['BG5ABC'])
+    expect(store.recentSpots.map(spot => spot.callsign)).toEqual(['BG5ABC', 'BG5AAA'])
     sendSpot({ ...next, callsign: 'N0CALL' })
-    expect(store.recentSpots).toEqual([])
+    expect(store.recentSpots).toEqual([first])
 
     sendSpot(next)
-    expect(store.recentSpots).toHaveLength(1)
+    expect(store.recentSpots).toHaveLength(2)
     send({ type: 'snapshot', nodes: { 1900: { AI: true, AI_SPOT: false } } })
     sendSpot(first)
+    send({ type: 'history', spots: [next] })
+    expect(store.spotHistoryReady).toBe(false)
     expect(store.aiSpotEnabled).toBe(false)
     expect(store.recentSpots).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()

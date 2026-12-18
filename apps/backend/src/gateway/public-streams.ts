@@ -85,13 +85,14 @@ export class PublicStreams {
   }
 
   listenToStatus(client: WebSocket, snapshot: StatusSnapshot | undefined): void {
-    this.sendSpotHistory(client, this.spotHistoryFrame())
     this.statusClients.set(client, undefined)
     client.once('close', () => this.statusClients.delete(client))
+    // Start sending node state before the synchronous Spot history lookup.
     if (snapshot)
       this.sendStatusSnapshot(client, this.statusFrames(snapshot))
     if (this.noticeFrame)
       client.send(this.noticeFrame)
+    this.sendSpotHistory(client, this.spotHistoryFrame())
   }
 
   publishAudio(nodeId: string, data: Uint8Array | string, binary: boolean): void {
