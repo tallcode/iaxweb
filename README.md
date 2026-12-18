@@ -274,7 +274,9 @@ npm run backfill:speaker -- --help
 node scripts/pack-coverage.mjs BR5AI /path/to/coverage.geojson
 ```
 
-新增地图开关时也要更新前端的呼号列表并重新构建。`/api/coverage/<呼号>.geojson` 直接发送 gzip 文件，客户端需通过 `Accept-Encoding` 接受 gzip，响应可缓存 30 天。 [地图图层列表](apps/public/src/pages/MapPage.vue#L26)
+覆盖图层使用固定地址 `/assets/coverage/<呼号>.geojson`，文件名不带哈希。后端直接读取 `data/coverage/` 中的 gzip 文件并返回 `Content-Encoding: gzip`，文件无需提交到 Git，也不打包进前端产物。
+
+浙江底图和覆盖图层的 GeoJSON 均允许浏览器缓存 7 天、CDN 缓存 1 年。CDN 回源获取覆盖图层时需在 `Accept-Encoding` 中接受 gzip。更新已有覆盖图层后无需重新构建，手动清理 CDN 上对应的 URL（如 `/assets/coverage/BR5AI.geojson`）即可。浏览器仍可能使用旧缓存，最长 7 天。新增地图开关时需更新[前端呼号列表](apps/public/src/pages/MapPage.vue#L30)并重新构建。
 
 ## 开发与目录
 

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { GEOJSON_CACHE_CONTROL } from './asset-cache.js'
 
 interface CoverageOptions {
   directory: string
@@ -11,10 +12,10 @@ interface CoverageParams {
   callsign: string
 }
 
-const COVERAGE_CACHE_CONTROL = 'public, max-age=2592000, immutable, no-transform'
+const COVERAGE_CACHE_CONTROL = `${GEOJSON_CACHE_CONTROL}, no-transform`
 
 export async function registerCoverageRoutes(app: FastifyInstance, { directory }: CoverageOptions): Promise<void> {
-  app.get<{ Params: CoverageParams }>('/api/coverage/:callsign.geojson', { compress: false }, async (request, reply) => {
+  app.get<{ Params: CoverageParams }>('/assets/coverage/:callsign.geojson', { compress: false }, async (request, reply) => {
     reply.header('vary', 'Accept-Encoding').header('cache-control', 'no-store')
     if (!acceptsGzip(request.headers['accept-encoding']))
       return reply.code(406).send({ message: '覆盖图层需要客户端支持 gzip' })

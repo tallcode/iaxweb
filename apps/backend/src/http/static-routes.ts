@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import { REPEATER_CALLSIGNS, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 import { listRepeaters, renderRepeaterListData, renderRepeaterPageData } from '@iaxweb/contracts/node'
+import { GEOJSON_CACHE_CONTROL, IMMUTABLE_ASSET_OPTIONS } from './asset-cache.js'
 
 interface StaticRoutesOptions {
   adminRoot: string
@@ -61,13 +62,16 @@ const PUBLIC_PAGES: ReadonlyArray<{
 
 const DOCUMENT_CACHE_CONTROL = 'public, max-age=0, must-revalidate'
 const REQUEST_DOCUMENT_CACHE_CONTROL = 'private, max-age=0, must-revalidate'
-const ONE_YEAR_MS = 31_536_000_000
 const SEARCH_CRAWLER_USER_AGENT = /\b(?:Googlebot|Google-InspectionTool|Bingbot|Baiduspider|Sogou web spider|360Spider|DuckDuckBot|YandexBot|Applebot)\b/i
 
 export async function registerStaticRoutes(app: FastifyInstance, options: StaticRoutesOptions): Promise<void> {
   await app.register(fastifyStatic, {
     root: options.publicRoot,
     serve: false,
+    setHeaders(reply, path) {
+      if (path.endsWith('.geojson'))
+        reply.header('cache-control', GEOJSON_CACHE_CONTROL)
+    },
   })
 
   const publicIndex = readFileSync(join(options.publicRoot, 'index.html'), 'utf8')
@@ -100,10 +104,10 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
     : undefined))
 
   app.get<{ Params: WildcardParams }>('/assets/*', async (request, reply) =>
-    reply.sendFile(`assets/${request.params['*']}`, options.publicRoot, { immutable: true, maxAge: ONE_YEAR_MS }))
+    reply.sendFile(`assets/${request.params['*']}`, options.publicRoot, IMMUTABLE_ASSET_OPTIONS))
 
   app.get<{ Params: WildcardParams }>('/admin/assets/*', async (request, reply) =>
-    reply.sendFile(`assets/${request.params['*']}`, options.adminRoot, { immutable: true, maxAge: ONE_YEAR_MS }))
+    reply.sendFile(`assets/${request.params['*']}`, options.adminRoot, IMMUTABLE_ASSET_OPTIONS))
 
   const adminIndex = readFileSync(join(options.adminRoot, 'index.html'), 'utf8')
   const adminDocument = createDocument(adminIndex)

@@ -45,6 +45,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:3000',
+      '/assets/coverage/': 'http://localhost:3000',
       '/audio': { target: 'ws://localhost:3000', ws: true },
       '/status': { target: 'ws://localhost:3000', ws: true },
     },
