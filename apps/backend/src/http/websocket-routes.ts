@@ -8,6 +8,12 @@ import { computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketVerifySc
 import { registerAudioAuthorization } from './audio-authorization.js'
 import { audioClientIp } from './audio-client-ip.js'
 
+// A malformed ticket denies audio without invalidating the challenge reply itself.
+const protectedAudioVerifySchema = webSocketVerifySchema.extend({
+  ticket: webSocketVerifySchema.shape.ticket.catch(undefined),
+})
+type VerifySchema = typeof webSocketVerifySchema | typeof protectedAudioVerifySchema
+
 interface AudioParams {
   nodeId: string
 }
@@ -28,15 +34,14 @@ export async function registerWebSocketRoutes(app: FastifyInstance, { currentSna
     },
   }, async (socket, request) => {
     const { nodeId } = request.params
-    const verified = await verifySocket(socket)
+    const verified = await verifySocket(socket, tickets ? protectedAudioVerifySchema : webSocketVerifySchema)
     if (!verified || socket.readyState !== socket.OPEN)
       return
     const { ticket } = verified
-    if (tickets && !tickets.claim(ticket, nodeId, socket)) {
-      socket.close(1008, WEBSOCKET_VERIFICATION_FAILED)
-      return
-    }
-    streams.listenToAudio(nodeId, socket, audioClientIp(request.raw), tickets && ticket ? () => tickets.revoke(ticket) : undefined)
+    const valid = !tickets || tickets.claim(ticket, nodeId, socket)
+    // A duplicate connection must never revoke the original listener's ticket.
+    const revoke = valid && tickets && ticket ? () => tickets.revoke(ticket) : undefined
+    streams.listenToAudio(nodeId, socket, audioClientIp(request.raw), { valid, revoke })
   })
 
   app.get('/status', { websocket: true }, async (socket) => {
@@ -47,7 +52,7 @@ export async function registerWebSocketRoutes(app: FastifyInstance, { currentSna
 
 type Verification = ReturnType<typeof webSocketVerifySchema.parse>
 
-function verifySocket(socket: WebSocket): Promise<Verification | undefined> {
+function verifySocket(socket: WebSocket, schema: VerifySchema = webSocketVerifySchema): Promise<Verification | undefined> {
   const nonce = randomBytes(16).toString('hex')
   const expectedProof = computeWebSocketProof(nonce)
   return new Promise((resolve) => {
@@ -68,7 +73,7 @@ function verifySocket(socket: WebSocket): Promise<Verification | undefined> {
     }
 
     function onVerify(data: RawData, isBinary: boolean): void {
-      const proof = isBinary ? undefined : parseVerification(data)
+      const proof = isBinary ? undefined : parseVerification(data, schema)
       if (proof?.proof === expectedProof)
         finish(proof)
       else
@@ -81,9 +86,9 @@ function verifySocket(socket: WebSocket): Promise<Verification | undefined> {
   })
 }
 
-function parseVerification(data: RawData): Verification | undefined {
+function parseVerification(data: RawData, schema: VerifySchema): Verification | undefined {
   try {
-    return webSocketVerifySchema.safeParse(JSON.parse(data.toString())).data
+    return schema.safeParse(JSON.parse(data.toString())).data
   }
   catch {
     return undefined

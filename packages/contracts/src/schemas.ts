@@ -43,6 +43,7 @@ export const adminAudioClientSchema = z.object({
   ip: nonempty.nullable(),
   nodeId: publicNodeIdSchema,
   durationMs: z.number().int().nonnegative(),
+  valid: z.boolean().default(true),
 })
 export const adminAudioPageSchema = z.object({ items: z.array(adminAudioNodeSchema), clients: z.array(adminAudioClientSchema) })
 export const adminAudioDisconnectSchema = z.object({ disconnected: z.number().int().nonnegative() })

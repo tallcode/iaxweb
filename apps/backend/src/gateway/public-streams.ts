@@ -10,9 +10,13 @@ interface AudioSource {
   setListenerCount: (count: number) => void
 }
 
-interface AudioClient {
-  socket: WebSocket
+interface AudioAccess {
+  valid: boolean
   revoke: (() => void) | undefined
+}
+
+interface AudioClient extends AudioAccess {
+  socket: WebSocket
   ip: string | null
   startedAt: number
 }
@@ -57,7 +61,7 @@ export class PublicStreams {
     return this.options.audioSources.has(nodeId)
   }
 
-  listenToAudio(nodeId: string, client: WebSocket, ip: string | null, revoke?: () => void): void {
+  listenToAudio(nodeId: string, client: WebSocket, ip: string | null, access: AudioAccess): void {
     const source = this.options.audioSources.get(nodeId)
     if (!source) {
       client.close(1008, AUDIO_PLAYBACK_DISABLED)
@@ -70,7 +74,7 @@ export class PublicStreams {
       this.audioClients.set(nodeId, clients)
     }
     const id = randomUUID()
-    clients.set(id, { socket: client, ip, revoke, startedAt: performance.now() })
+    clients.set(id, { socket: client, ip, ...access, startedAt: performance.now() })
     this.refreshAudioListeners(nodeId, source)
     client.send(JSON.stringify(source.currentState))
     client.once('close', () => this.removeAudioClient(nodeId, id))
@@ -80,9 +84,9 @@ export class PublicStreams {
     const now = performance.now()
     const listeners: AdminAudioClient[] = []
     for (const [nodeId, clients] of this.audioClients) {
-      for (const [id, { socket, ip, startedAt }] of clients) {
+      for (const [id, { socket, ip, startedAt, valid }] of clients) {
         if (socket.readyState === socket.OPEN)
-          listeners.push({ id, nodeId, ip, durationMs: Math.floor(now - startedAt) })
+          listeners.push({ id, nodeId, ip, valid, durationMs: Math.floor(now - startedAt) })
       }
     }
     return listeners.sort((a, b) => b.durationMs - a.durationMs)
@@ -155,7 +159,10 @@ export class PublicStreams {
     const clients = this.audioClients.get(nodeId)
     if (!clients)
       return
-    for (const { socket: client } of clients.values()) {
+    for (const { socket: client, valid } of clients.values()) {
+      // All connections share state and control events. Only valid listeners receive media.
+      if (!valid && (binary || typeof data !== 'string'))
+        continue
       if (client.readyState !== client.OPEN)
         continue
 

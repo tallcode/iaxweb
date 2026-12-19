@@ -23,7 +23,7 @@ async function connectForVerification(app: FastifyInstance, path: string) {
     onInit: (client) => {
       client.once('message', (data, isBinary) => {
         receiveChallenge({ data, isBinary })
-        client.on('message', data => messages.push(JSON.parse(data.toString())))
+        client.on('message', (data, binary) => messages.push(binary ? data : JSON.parse(data.toString())))
       })
     },
   })
@@ -33,11 +33,11 @@ async function connectForVerification(app: FastifyInstance, path: string) {
   return { messages, nonce, socket }
 }
 
-function verificationReply(nonce: string, ticket?: string): string {
+function verificationReply(nonce: string, ticket?: unknown): string {
   return JSON.stringify({ type: 'verify', proof: computeWebSocketProof(nonce), ticket })
 }
 
-async function verify({ nonce, socket }: { nonce: string, socket: WebSocket }, ticket?: string): Promise<unknown> {
+async function verify({ nonce, socket }: { nonce: string, socket: WebSocket }, ticket?: unknown): Promise<unknown> {
   const firstMessage = once(socket, 'message')
   socket.send(verificationReply(nonce, ticket))
   const [data] = await firstMessage as [RawData, boolean]
@@ -76,6 +76,7 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
   assert.deepEqual(streams.listAudioClients(), [])
   assert.deepEqual(listenerCounts, [])
   assert.deepEqual(await verify(audio), { listeners: 1, online: true, speaking: false, type: 'state' })
+  assert.equal(streams.listAudioClients()[0]?.valid, true)
   assert.deepEqual(listenerCounts, [1])
   audio.socket.terminate()
   await new Promise<void>(resolve => setImmediate(resolve))
@@ -90,16 +91,22 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
   status.socket.terminate()
 })
 
-test('only a verified CAPTCHA grants one audio connection on the requested HUB', async (context) => {
+test('protected HUBs count every connection but send audio only to the owner of a valid ticket', async (context) => {
   const app = Fastify()
   context.after(() => app.close())
   await app.register(fastifyWebsocket)
   const state = { type: 'state', online: true, speaking: false } as const
-  const source = { currentState: state, setListenerCount() {} }
+  const counts: number[] = []
+  const source = {
+    currentState: state,
+    setListenerCount(count: number) {
+      counts.push(count)
+    },
+  }
   const streams = new PublicStreams({
     publicNodeIds: new Set(['1900', '1800']),
     hasAiListener: () => false,
-    audioSources: new Map([['1900', source], ['1800', source]]),
+    audioSources: new Map([['1900', source], ['1800', { currentState: state, setListenerCount() {} }]]),
   })
   const captcha: CaptchaVerifier = {
     settings: { region: 'cn', prefix: 'example', sceneId: 'scene' },
@@ -131,19 +138,44 @@ test('only a verified CAPTCHA grants one audio connection on the requested HUB',
   assert.equal((await authorize('unavailable')).statusCode, 503)
   const { ticket } = (await authorize('valid')).json<{ ticket: string }>()
   assert.match(ticket, /^[\w-]{43}$/)
-  async function rejected(nodeId: string, key?: string) {
-    const { socket, nonce } = await connectForVerification(app, `/audio/${nodeId}`)
-    const closed = once(socket, 'close')
-    socket.send(verificationReply(nonce, key))
-    assert.equal((await closed)[0], 1008)
+  async function connect(nodeId: string, key?: unknown) {
+    const client = await connectForVerification(app, `/audio/${nodeId}`)
+    assert.deepEqual(await verify(client, key), state)
+    return client
   }
-  await rejected('1900')
-  await rejected('1800', ticket)
-  const audio = await connectForVerification(app, '/audio/1900')
-  assert.deepEqual(await verify(audio, ticket), state)
-  await rejected('1900', ticket)
-  assert.equal(streams.disconnectAudio('1900'), 1)
-  await rejected('1900', ticket)
+  const other = await connect('1800', ticket)
+  const audio = await connect('1900', ticket)
+  const invalid = []
+  for (const key of [undefined, '', null, 42, 'short', 'x'.repeat(43), ticket])
+    invalid.push(await connect('1900', key))
+  const clients = streams.listAudioClients()
+  assert.equal(clients.length, invalid.length + 2)
+  assert.deepEqual(clients.filter(client => client.valid).map(client => client.nodeId), ['1900'])
+  assert.equal(counts.at(-1), invalid.length + 1)
+
+  const frame = Buffer.from([1, 2, 3])
+  const speaking = { ...state, speaking: true }
+  streams.publishAudio('1900', '{"type":"start"}', false)
+  streams.publishAudio('1900', frame, true)
+  streams.publishAudioState('1900', speaking, undefined)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.deepEqual(audio.messages, [state, { type: 'start' }, frame, speaking])
+  for (const client of invalid)
+    assert.deepEqual(client.messages, [state, { type: 'start' }, speaking])
+
+  const selected = clients.find(client => client.nodeId === '1900' && !client.valid)!
+  assert.equal(streams.disconnectAudioClient('1900', selected.id), true)
+  assert.equal(counts.at(-1), invalid.length)
+  assert.equal(streams.disconnectAudio('1900'), invalid.length)
+  assert.equal(counts.at(-1), 0)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  for (const client of [audio, ...invalid])
+    assert.deepEqual(client.messages.at(-1), { type: AUDIO_STOP_PLAYBACK })
+  assert.equal(other.socket.readyState, other.socket.OPEN)
+  assert.equal(streams.disconnectAudio('1800'), 1)
+  const revoked = await connect('1900', ticket)
+  assert.equal(streams.listAudioClients()[0]?.valid, false)
+  revoked.socket.terminate()
   const status = await connectForVerification(app, '/status')
   assert.deepEqual(await verify(status), { type: 'snapshot', nodes: {} })
   status.socket.terminate()

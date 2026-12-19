@@ -6,8 +6,8 @@ export function warmupAudioAuthorization(): void {
   captcha.warmup()
 }
 
-export async function authorizeAudio(nodeId: string, signal: AbortSignal): Promise<string | undefined> {
-  const captchaVerifyParam = await captcha.challenge(signal)
+export async function authorizeAudio(nodeId: string, signal: AbortSignal, onRequired: () => void): Promise<string | undefined> {
+  const captchaVerifyParam = await captcha.challenge(signal, onRequired)
   if (captchaVerifyParam === undefined)
     return undefined
   const response = await fetch('/api/audio/authorize', {

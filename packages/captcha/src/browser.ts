@@ -28,7 +28,11 @@ let loading: Promise<void> | undefined
 
 // The SDK uses a single popup and one global region/prefix per document.
 let active: AbortSignal | undefined
-let prepared: { url: string, ready: Promise<Challenge | undefined> } | undefined
+let prepared: {
+  url: string
+  settings: Promise<CaptchaConfigResponse>
+  ready: Promise<Challenge | undefined>
+} | undefined
 
 async function loadScript({ region, prefix }: CaptchaSettings): Promise<void> {
   if (loading) {
@@ -60,15 +64,19 @@ async function loadScript({ region, prefix }: CaptchaSettings): Promise<void> {
   return loading
 }
 
-async function prepare(url: string): Promise<Challenge | undefined> {
+async function loadSettings(url: string): Promise<CaptchaConfigResponse> {
   const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
   if (!response.ok)
     throw new Error('Cannot load CAPTCHA settings')
   const config = await response.json() as CaptchaConfigResponse
   if (config.enabled === false)
-    return undefined
+    return config
   if (config.enabled !== true || !config.sceneId || !config.prefix || !['cn', 'sgp'].includes(config.region))
     throw new Error('Invalid CAPTCHA settings')
+  return config
+}
+
+async function prepare(config: CaptchaSettings): Promise<Challenge> {
   await loadScript(config)
   if (!document.getElementById('iaxweb-captcha')) {
     const host = document.createElement('div')
@@ -151,26 +159,32 @@ async function initialize(sceneId: string): Promise<Challenge> {
 
 function prepareFor(url: string) {
   if (prepared?.url === url)
-    return prepared.ready
+    return prepared
 
   // Never initialize a second scene while an earlier warmup is still running.
   const previous = prepared?.ready
-  const ready = previous ? previous.catch(() => {}).then(() => prepare(url)) : prepare(url)
-  prepared = { url, ready }
+  const settings = previous ? previous.catch(() => {}).then(() => loadSettings(url)) : loadSettings(url)
+  const ready = settings.then(config => config.enabled ? prepare(config) : undefined)
+  prepared = { url, settings, ready }
   void ready.catch(() => {
     if (prepared?.ready === ready)
       prepared = undefined
   })
-  return ready
+  return prepared
 }
 
-function waitForChallenge(url: string, signal: AbortSignal) {
+function waitForChallenge(url: string, signal: AbortSignal, onRequired?: () => void) {
   // A cancelled caller must not cancel shared script loading or initialization.
-  const ready = prepareFor(url)
+  const { settings, ready } = prepareFor(url)
   return new Promise<Challenge | undefined>((resolve, reject) => {
     const abort = () => reject(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
-    void ready.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+    void settings.then((config) => {
+      signal.throwIfAborted()
+      if (config.enabled)
+        onRequired?.()
+      return ready
+    }).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }
 
@@ -181,13 +195,14 @@ export function createCaptcha(configUrl: string) {
       void prepareFor(configUrl)
   }
 
-  async function challenge(signal: AbortSignal = new AbortController().signal): Promise<string | undefined> {
+  /** Notify the caller only when a challenge is required, even if the SDK is still loading. */
+  async function challenge(signal: AbortSignal = new AbortController().signal, onRequired?: () => void): Promise<string | undefined> {
     signal.throwIfAborted()
     if (active && !active.aborted)
       throw new Error('CAPTCHA verification already in progress')
     active = signal
     try {
-      const run = await waitForChallenge(configUrl, signal)
+      const run = await waitForChallenge(configUrl, signal, onRequired)
       signal.throwIfAborted()
       if (!run)
         return undefined

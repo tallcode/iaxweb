@@ -18,12 +18,13 @@ export class AudioStreamPlayer {
   private readonly playback = shallowRef<{ nodeId: string, context: AudioContext } | null>(null)
   private playbackVersion = 0
   private readonly scheduledSources = new Set<AudioBufferSourceNode>()
-  private readonly pending = shallowRef<AbortController>()
+  private pending: AbortController | undefined
+  private readonly connecting = shallowRef(false)
 
-  constructor(private readonly authorize?: (nodeId: string, signal: AbortSignal) => Promise<string | undefined>) {}
+  constructor(private readonly authorize?: (nodeId: string, signal: AbortSignal, onRequired: () => void) => Promise<string | undefined>) {}
 
-  get verifying(): boolean {
-    return Boolean(this.pending.value)
+  get isConnecting(): boolean {
+    return this.connecting.value
   }
 
   get playingNodeId(): string | null {
@@ -44,13 +45,21 @@ export class AudioStreamPlayer {
     const closing = this.releasePlayback()
     this.playback.value = { nodeId, context }
     const controller = new AbortController()
-    this.pending.value = controller
+    this.pending = controller
     try {
       // Resume in the original click handler, before waiting for the CAPTCHA.
-      const [, , ticket] = await Promise.all([closing, context.resume(), this.authorize?.(nodeId, controller.signal)])
+      const [, , ticket] = await Promise.all([
+        closing,
+        context.resume(),
+        this.authorize?.(nodeId, controller.signal, () => {
+          if (this.pending === controller)
+            this.connecting.value = true
+        }),
+      ])
       if (version !== this.playbackVersion)
         return
-      this.pending.value = undefined
+      this.pending = undefined
+      this.connecting.value = false
       this.resetTimeline()
       this.connection = new ReconnectingWebSocket(`/audio/${encodeURIComponent(nodeId)}`, {
         ticket,
@@ -86,8 +95,9 @@ export class AudioStreamPlayer {
   }
 
   private async releasePlayback(closeSocket = true): Promise<void> {
-    this.pending.value?.abort()
-    this.pending.value = undefined
+    this.pending?.abort()
+    this.pending = undefined
+    this.connecting.value = false
     const connection = this.connection
     this.connection = null
     if (closeSocket)

@@ -20,7 +20,7 @@ const cardElement = ref<HTMLElement | null>(null)
 const spectrumElement = ref<HTMLElement | null>(null)
 const audioPlayer = inject(audioPlayerKey)!
 const isPlaying = computed(() => audioPlayer.playingNodeId === props.nodeId)
-const verifying = computed(() => isPlaying.value && audioPlayer.verifying)
+const connecting = computed(() => isPlaying.value && audioPlayer.isConnecting)
 let collapseTimer: ReturnType<typeof setTimeout> | undefined
 let pointerDownAt = 0
 let activePointerId: number | undefined
@@ -60,7 +60,7 @@ const cardClasses = computed(() => [
 const ariaLabel = computed(() => [
   `${props.nodeId} ${displayName.value}`,
   ...(isHub.value ? ['HUB'] : repeaterModes.value.map(({ mode }) => mode)),
-  showListenerCount.value ? listenerSummary.value : isOnline.value ? '在线' : '离线',
+  connecting.value ? '连接中…' : showListenerCount.value ? listenerSummary.value : isOnline.value ? '在线' : '离线',
   ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
 ].join('，'))
 
@@ -190,7 +190,7 @@ function transmitLabel(value: TransmitSource): string {
         </div>
         <div class="node-status">
           <span class="node-state">
-            <span v-if="verifying" class="online-label">验证中…</span>
+            <span v-if="connecting" class="online-label">连接中…</span>
             <span v-else-if="showListenerCount" class="online-label listener-count">{{ listenerSummary }}</span>
             <span v-else-if="transmitSource" class="tx-label">{{ transmitLabel(transmitSource) }}</span>
             <span v-else class="online-label">
@@ -208,7 +208,7 @@ function transmitLabel(value: TransmitSource): string {
         <button
           class="audio-toggle"
           type="button"
-          :aria-label="verifying ? '取消验证' : isPlaying ? '停止播放' : '播放音频'"
+          :aria-label="connecting ? '取消连接' : isPlaying ? '停止播放' : '播放音频'"
           :aria-pressed="isPlaying"
           @click="emit('toggleAudio')"
         >
