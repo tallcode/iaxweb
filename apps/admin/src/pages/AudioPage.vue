@@ -14,7 +14,6 @@ const router = useRouter()
 const nodes = ref<AdminAudioNode[]>([])
 const clients = ref<AdminAudioClient[]>([])
 const receivedAt = ref(0)
-const clientFeedback = ref('')
 const status = ref('')
 const feedback = ref('')
 const loading = ref(false)
@@ -52,7 +51,6 @@ async function load(background = false): Promise<void> {
     loading.value = true
     status.value = ''
     feedback.value = ''
-    clientFeedback.value = ''
   }
   const activeRequest = new AbortController()
   request = activeRequest
@@ -86,7 +84,6 @@ async function save(action: (signal: AbortSignal) => Promise<void>, fallback: st
   saving.value = true
   status.value = ''
   feedback.value = ''
-  clientFeedback.value = ''
   const activeRequest = new AbortController()
   request = activeRequest
   try {
@@ -104,11 +101,10 @@ async function save(action: (signal: AbortSignal) => Promise<void>, fallback: st
 
 function disconnectClient(client: AdminAudioClient): void {
   void save(async (signal) => {
-    const { disconnected } = await audioApi.disconnectClient(client.nodeId, client.id, signal)
+    await audioApi.disconnectClient(client.nodeId, client.id, signal)
     if (signal.aborted)
       return
     clients.value = clients.value.filter(current => current.id !== client.id)
-    clientFeedback.value = disconnected ? `已断开 ${client.ip ?? '该客户端'} 的收听连接。` : '该客户端已离线。'
   }, '断开客户端失败，请刷新状态后重试')
 }
 
@@ -207,7 +203,6 @@ function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disconnect'
         :received-at="receivedAt"
         :loading="loading"
         :disabled="disabled"
-        :feedback="clientFeedback"
         @disconnect="disconnectClient"
       />
     </main>

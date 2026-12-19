@@ -8,7 +8,6 @@ const props = defineProps<{
   receivedAt: number
   loading: boolean
   disabled: boolean
-  feedback: string
 }>()
 defineEmits<{ disconnect: [client: AdminAudioClient] }>()
 
@@ -38,7 +37,6 @@ function formatDuration(ms: number): string {
         客户端管理
       </h2>
       <span class="rounded-full bg-slate-800 px-2.5 py-1 text-xs tabular-nums text-slate-300">{{ clients.length }} 个连接</span>
-      <span role="status" class="text-xs break-all text-cyan-200">{{ feedback }}</span>
     </div>
     <div class="overflow-clip rounded-xl border border-slate-800 bg-slate-900/70">
       <table class="w-full table-fixed text-left text-sm" aria-labelledby="audio-clients-title">
