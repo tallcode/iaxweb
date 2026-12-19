@@ -1,12 +1,30 @@
-import type { AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, SpotEvent, StatusStreamMessage } from '@iaxweb/contracts'
+import type { AdminAudioClient, AudioState, Notice, PublicNodeStatus, PublicStatusRuntimeSnapshot, SpotEvent, StatusStreamMessage } from '@iaxweb/contracts'
 import type { WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
+import { randomUUID } from 'node:crypto'
 import { AUDIO_PLAYBACK_DISABLED, AUDIO_STOP_PLAYBACK } from '@iaxweb/contracts'
 import { publicStatusSnapshot } from '../allmon3/index.js'
 
 interface AudioSource {
   readonly currentState: AudioState
   setListenerCount: (count: number) => void
+}
+
+interface AudioClient {
+  socket: WebSocket
+  ip: string | null
+  startedAt: number
+}
+
+const stopPlaybackMessage = JSON.stringify({ type: AUDIO_STOP_PLAYBACK })
+
+function stopPlayback(client: WebSocket): boolean {
+  if (client.readyState !== client.OPEN)
+    return false
+  client.send(stopPlaybackMessage)
+  // Older players also recognize this close frame as terminal for this session.
+  client.close(1008, AUDIO_PLAYBACK_DISABLED)
+  return true
 }
 
 interface PublicStreamsOptions {
@@ -26,7 +44,7 @@ interface StatusFrames {
 }
 
 export class PublicStreams {
-  private readonly audioClients = new Map<string, Set<WebSocket>>()
+  private readonly audioClients = new Map<string, Map<string, AudioClient>>()
   private readonly statusClients = new Map<WebSocket, StatusFrames | undefined>()
   private readonly audioListeners = new Map<string, number>()
   private noticeFrame: string | undefined
@@ -37,7 +55,7 @@ export class PublicStreams {
     return this.options.audioSources.has(nodeId)
   }
 
-  listenToAudio(nodeId: string, client: WebSocket): void {
+  listenToAudio(nodeId: string, client: WebSocket, ip: string | null): void {
     const source = this.options.audioSources.get(nodeId)
     if (!source) {
       client.close(1008, AUDIO_PLAYBACK_DISABLED)
@@ -46,20 +64,45 @@ export class PublicStreams {
 
     let clients = this.audioClients.get(nodeId)
     if (!clients) {
-      clients = new Set()
+      clients = new Map()
       this.audioClients.set(nodeId, clients)
     }
-    clients.add(client)
+    const id = randomUUID()
+    clients.set(id, { socket: client, ip, startedAt: performance.now() })
     this.refreshAudioListeners(nodeId, source)
     client.send(JSON.stringify(source.currentState))
-    client.once('close', () => {
-      if (this.audioClients.get(nodeId) !== clients)
-        return
-      clients.delete(client)
-      if (clients.size === 0)
-        this.audioClients.delete(nodeId)
+    client.once('close', () => this.removeAudioClient(nodeId, id))
+  }
+
+  listAudioClients(): AdminAudioClient[] {
+    const now = performance.now()
+    const listeners: AdminAudioClient[] = []
+    for (const [nodeId, clients] of this.audioClients) {
+      for (const [id, { socket, ip, startedAt }] of clients) {
+        if (socket.readyState === socket.OPEN)
+          listeners.push({ id, nodeId, ip, durationMs: Math.floor(now - startedAt) })
+      }
+    }
+    return listeners.sort((a, b) => b.durationMs - a.durationMs)
+  }
+
+  disconnectAudioClient(nodeId: string, id: string): boolean {
+    const client = this.removeAudioClient(nodeId, id)
+    return client ? stopPlayback(client.socket) : false
+  }
+
+  private removeAudioClient(nodeId: string, id: string): AudioClient | undefined {
+    const clients = this.audioClients.get(nodeId)
+    const client = clients?.get(id)
+    if (!clients || !client)
+      return
+    clients.delete(id)
+    if (clients.size === 0)
+      this.audioClients.delete(nodeId)
+    const source = this.options.audioSources.get(nodeId)
+    if (source)
       this.refreshAudioListeners(nodeId, source)
-    })
+    return client
   }
 
   disconnectAudio(nodeId: string): number {
@@ -74,15 +117,10 @@ export class PublicStreams {
       return 0
     if (source)
       this.refreshAudioListeners(nodeId, source)
-    const message = JSON.stringify({ type: AUDIO_STOP_PLAYBACK })
     let disconnected = 0
-    for (const client of clients) {
-      if (client.readyState !== client.OPEN)
-        continue
-      client.send(message)
-      // Older players also recognize this close frame as terminal for this session.
-      client.close(1008, AUDIO_PLAYBACK_DISABLED)
-      disconnected++
+    for (const { socket } of clients.values()) {
+      if (stopPlayback(socket))
+        disconnected++
     }
     return disconnected
   }
@@ -92,7 +130,7 @@ export class PublicStreams {
     let count = this.options.hasAiListener(nodeId) ? 1 : 0
     const clients = this.audioClients.get(nodeId)
     if (clients) {
-      for (const client of clients) {
+      for (const { socket: client } of clients.values()) {
         if (client.readyState === client.OPEN)
           count++
       }
@@ -115,7 +153,7 @@ export class PublicStreams {
     const clients = this.audioClients.get(nodeId)
     if (!clients)
       return
-    for (const client of clients) {
+    for (const { socket: client } of clients.values()) {
       if (client.readyState !== client.OPEN)
         continue
 

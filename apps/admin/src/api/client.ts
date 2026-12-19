@@ -9,7 +9,7 @@ export class ApiError extends Error {
 
 interface Parser<T> { parse: (input: unknown) => T }
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal | undefined
   acceptedStatuses?: readonly number[]

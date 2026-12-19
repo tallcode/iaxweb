@@ -33,7 +33,7 @@ it('uses the active route and session role to show other permitted admin pages',
   const { wrapper } = await openCallsigns('/callsigns/')
   const links = () => wrapper.findAll('header nav a').map(link => link.text())
   expect(wrapper.get('h1').text()).toBe('呼号管理')
-  expect(links()).toEqual(['记录管理', '用户管理', '音频管理'])
+  expect(links()).toEqual(['记录管理', '用户管理', '音频管理', '公告管理'])
 
   adminSession.value = { role: 'viewer', username: 'guest' }
   await nextTick()

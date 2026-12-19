@@ -12,6 +12,12 @@ export const audioApi = {
       signal,
     })
   },
+  disconnectClient(nodeId: string, clientId: string, signal?: AbortSignal) {
+    return requestJson(`/api/admin/audio/${encodeURIComponent(nodeId)}/clients/${encodeURIComponent(clientId)}/disconnect`, adminAudioDisconnectSchema, {
+      method: 'POST',
+      signal,
+    })
+  },
   update(nodeId: string, input: UpdateAdminAudioInput, signal?: AbortSignal) {
     return requestJson(`/api/admin/audio/${encodeURIComponent(nodeId)}`, adminAudioNodeSchema, {
       method: 'PATCH',

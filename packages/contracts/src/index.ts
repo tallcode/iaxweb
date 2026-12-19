@@ -1,8 +1,10 @@
 import type { z } from 'zod'
 import type {
+  adminAudioClientSchema,
   adminAudioNodeSchema,
   adminCallsignSortSchema,
   adminCallsignsPageSchema,
+  adminNoticesPageSchema,
   adminRecordPageSchema,
   adminSessionSchema,
   adminUsersPageSchema,
@@ -27,6 +29,7 @@ import type {
 export type TransmitSource = Exclude<PublicNodeStatus['TX_SOURCE'], undefined>
 export type NodeType = NonNullable<PublicNodeStatus['TYPE']>
 export type AdminRole = AdminSession['role']
+export type AdminAudioClient = z.output<typeof adminAudioClientSchema>
 export type AdminAudioNode = z.output<typeof adminAudioNodeSchema>
 export type UpdateAdminAudioInput = z.output<typeof updateAdminAudioSchema>
 export type AdminSession = z.output<typeof adminSessionSchema>
@@ -41,6 +44,7 @@ export type PublicNodeRuntimeStatus = PublicStatusRuntimeSnapshot[string]
 export type PublicStatusRuntimeSnapshot = z.output<typeof publicStatusRuntimeSnapshotSchema>
 export type StatusStreamMessage = z.output<typeof statusStreamMessageSchema>
 export type Notice = z.output<typeof noticeSchema>
+export type AdminNoticesPage = z.output<typeof adminNoticesPageSchema>
 export type SpotEvent = z.output<typeof spotEventSchema>
 export type PublicStats = z.output<typeof publicStatsSchema>
 export type StatsDay = PublicStats['today']['day']
@@ -92,6 +96,7 @@ export {
   adminAudioPageSchema,
   adminCallsignSortSchema,
   adminCallsignsPageSchema,
+  adminNoticesPageSchema,
   adminRecordPageSchema,
   adminSessionSchema,
   adminUsersPageSchema,

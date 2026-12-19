@@ -4,6 +4,7 @@ import type { StatusSnapshot } from '../allmon3/index.js'
 import type { PublicStreams } from '../gateway/public-streams.js'
 import { randomBytes } from 'node:crypto'
 import { computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketVerifySchema } from '@iaxweb/contracts'
+import { audioClientIp } from './audio-client-ip.js'
 
 interface AudioParams {
   nodeId: string
@@ -23,7 +24,7 @@ export async function registerWebSocketRoutes(app: FastifyInstance, { currentSna
     },
   }, async (socket, request) => {
     if (await verifySocket(socket) && socket.readyState === socket.OPEN)
-      streams.listenToAudio(request.params.nodeId, socket)
+      streams.listenToAudio(request.params.nodeId, socket, audioClientIp(request.raw))
   })
 
   app.get('/status', { websocket: true }, async (socket) => {

@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import type { AdminAudioNode } from '@iaxweb/contracts'
+import type { AdminAudioClient, AdminAudioNode } from '@iaxweb/contracts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { audioApi } from '../api/audio'
 import { ApiError, apiErrorMessage } from '../api/client'
 import AdminPageHeader from '../components/AdminPageHeader.vue'
+import AudioClientList from '../components/AudioClientList.vue'
 import AudioNodeSwitch from '../components/AudioNodeSwitch.vue'
 import { useAdminLogout } from '../composables/use-admin-logout'
 import { useConditionalAutoRefresh } from '../composables/use-conditional-auto-refresh'
 
 const router = useRouter()
 const nodes = ref<AdminAudioNode[]>([])
+const clients = ref<AdminAudioClient[]>([])
+const receivedAt = ref(0)
+const clientFeedback = ref('')
 const status = ref('')
 const feedback = ref('')
 const loading = ref(false)
@@ -23,7 +27,11 @@ const { loggingOut, logout } = useAdminLogout({
 })
 const disabled = computed(() => loading.value || saving.value || loggingOut.value)
 
-const refresh = useConditionalAutoRefresh({ canRefresh: () => !disabled.value, refresh: load, intervalMs: 30_000 })
+const refresh = useConditionalAutoRefresh({
+  canRefresh: () => !disabled.value && !request,
+  refresh: () => load(true),
+  atPageTopOnly: false,
+})
 onMounted(() => void load())
 onBeforeUnmount(() => request?.abort())
 
@@ -36,18 +44,25 @@ async function reportError(error: unknown, fallback: string): Promise<void> {
     status.value = apiErrorMessage(error, fallback)
 }
 
-async function load(): Promise<void> {
+async function load(background = false): Promise<void> {
   if (disabled.value)
     return
-  loading.value = true
-  status.value = ''
-  feedback.value = ''
+  request?.abort()
+  if (!background) {
+    loading.value = true
+    status.value = ''
+    feedback.value = ''
+    clientFeedback.value = ''
+  }
   const activeRequest = new AbortController()
   request = activeRequest
   try {
     const page = await audioApi.list(activeRequest.signal)
     if (!activeRequest.signal.aborted) {
       nodes.value = page.items
+      clients.value = page.clients
+      receivedAt.value = performance.now()
+      status.value = ''
       refresh.markRefreshed()
     }
   }
@@ -56,25 +71,55 @@ async function load(): Promise<void> {
       await reportError(error, '加载音频状态失败，请重试')
   }
   finally {
-    loading.value = false
+    if (request === activeRequest) {
+      loading.value = false
+      request = undefined
+    }
+  }
+}
+
+async function save(action: (signal: AbortSignal) => Promise<void>, fallback: string): Promise<void> {
+  if (disabled.value)
+    return
+  // A pending background refresh may still contain a client we are about to disconnect.
+  request?.abort()
+  saving.value = true
+  status.value = ''
+  feedback.value = ''
+  clientFeedback.value = ''
+  const activeRequest = new AbortController()
+  request = activeRequest
+  try {
+    await action(activeRequest.signal)
+  }
+  catch (error) {
+    if (!activeRequest.signal.aborted)
+      await reportError(error, fallback)
+  }
+  finally {
+    saving.value = false
     request = undefined
   }
 }
 
-async function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disconnect'): Promise<void> {
-  if (disabled.value || (action === 'disconnect' && !node.audioEnabled))
+function disconnectClient(client: AdminAudioClient): void {
+  void save(async (signal) => {
+    const { disconnected } = await audioApi.disconnectClient(client.nodeId, client.id, signal)
+    if (signal.aborted)
+      return
+    clients.value = clients.value.filter(current => current.id !== client.id)
+    clientFeedback.value = disconnected ? `已断开 ${client.ip ?? '该客户端'} 的收听连接。` : '该客户端已离线。'
+  }, '断开客户端失败，请刷新状态后重试')
+}
+
+function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disconnect'): void {
+  if ((action === 'disconnect' && !node.audioEnabled) || (action === 'audio' && !node.audioConfigured) || (action === 'ai' && !node.aiConfigured))
     return
-  if ((action === 'audio' && !node.audioConfigured) || (action === 'ai' && !node.aiConfigured))
-    return
-  saving.value = true
-  status.value = ''
-  feedback.value = ''
-  const activeRequest = new AbortController()
-  request = activeRequest
-  try {
+  void save(async (signal) => {
     if (action === 'disconnect') {
-      const { disconnected } = await audioApi.disconnect(node.id, activeRequest.signal)
-      if (!activeRequest.signal.aborted) {
+      const { disconnected } = await audioApi.disconnect(node.id, signal)
+      if (!signal.aborted) {
+        clients.value = clients.value.filter(client => client.nodeId !== node.id)
         feedback.value = disconnected
           ? `${node.name} 已断开 ${disconnected} 个网页收听连接。`
           : `${node.name} 当前没有网页客户端在收听。`
@@ -82,18 +127,13 @@ async function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disco
       return
     }
     const patch = action === 'audio' ? { audioEnabled: !node.audioEnabled } : { aiEnabled: !node.aiEnabled }
-    const updated = await audioApi.update(node.id, patch, activeRequest.signal)
-    if (!activeRequest.signal.aborted)
+    const updated = await audioApi.update(node.id, patch, signal)
+    if (!signal.aborted) {
       nodes.value = nodes.value.map(current => current.id === updated.id ? updated : current)
-  }
-  catch (error) {
-    if (!activeRequest.signal.aborted)
-      await reportError(error, action === 'disconnect' ? '断开客户端失败，请刷新状态后重试' : '更新音频开关失败，请刷新状态后重试')
-  }
-  finally {
-    saving.value = false
-    request = undefined
-  }
+      if (!updated.audioEnabled)
+        clients.value = clients.value.filter(client => client.nodeId !== node.id)
+    }
+  }, action === 'disconnect' ? '断开客户端失败，请刷新状态后重试' : '更新音频开关失败，请刷新状态后重试')
 }
 </script>
 
@@ -102,7 +142,7 @@ async function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disco
     <AdminPageHeader :logging-out="loggingOut" :disabled="saving" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto w-full max-w-6xl px-4 pt-24 pb-8 sm:px-6 lg:px-8">
       <div class="mb-5 flex justify-end">
-        <button type="button" :disabled="disabled" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="load">
+        <button type="button" :disabled="disabled" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="load()">
           {{ loading ? '刷新中…' : '刷新状态' }}
         </button>
       </div>
@@ -161,6 +201,15 @@ async function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disco
           {{ loading ? '加载中…' : '暂无节点音频状态' }}
         </p>
       </section>
+      <AudioClientList
+        :clients="clients"
+        :nodes="nodes"
+        :received-at="receivedAt"
+        :loading="loading"
+        :disabled="disabled"
+        :feedback="clientFeedback"
+        @disconnect="disconnectClient"
+      />
     </main>
   </div>
 </template>

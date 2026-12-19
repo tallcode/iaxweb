@@ -386,7 +386,9 @@ test('only administrators can change audio features or disconnect HUB listeners'
   const url = '/api/admin/audio'
   const nodeUrl = `${url}/1900`
   const disconnect = { method: 'POST', url: `${nodeUrl}/disconnect` } as const
+  const disconnectClient = { method: 'POST', url: `${nodeUrl}/clients/3a4f0152-b36f-499d-a19d-bc98b0fc59a7/disconnect` } as const
   const pause = { aiEnabled: false }
+  assert.equal((await app.inject(disconnectClient)).statusCode, 401)
   assert.equal((await app.inject(disconnect)).statusCode, 401)
   assert.equal((await app.inject({ url })).statusCode, 401)
   assert.equal((await app.inject({ method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 401)
@@ -397,6 +399,7 @@ test('only administrators can change audio features or disconnect HUB listeners'
     assert.equal((await app.inject({ headers, url })).statusCode, 403)
     assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: nodeUrl })).statusCode, 403)
     assert.equal((await app.inject({ headers, ...disconnect })).statusCode, 403)
+    assert.equal((await app.inject({ headers, ...disconnectClient })).statusCode, 403)
   }
 
   const token = await auth.login('admin', 'secret')
@@ -414,16 +417,19 @@ test('only administrators can change audio features or disconnect HUB listeners'
   const initial = await app.inject({ headers, url })
   assert.equal(initial.statusCode, 200)
   assert.equal(initial.headers['cache-control'], 'no-store')
-  assert.deepEqual(initial.json(), { items: [original] })
+  assert.deepEqual(initial.json(), { items: [original], clients: [] })
+  const stale = await app.inject({ headers, ...disconnectClient })
+  assert.equal(stale.statusCode, 200)
+  assert.deepEqual(stale.json(), { disconnected: 0 })
   const result = await app.inject({ headers, ...disconnect })
   assert.equal(result.statusCode, 200)
   assert.deepEqual(result.json(), { disconnected: 0 })
-  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original] })
+  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original], clients: [] })
   for (const payload of [{}, { aiEnabled: 'false' }, { audioEnabled: 1 }, { aiEnabled: false, audioConfigured: true }])
     assert.equal((await app.inject({ headers, method: 'PATCH', payload, url: nodeUrl })).statusCode, 400)
   const locked = await app.inject({ headers, method: 'PATCH', payload: { aiEnabled: false, audioEnabled: true }, url: nodeUrl })
   assert.equal(locked.statusCode, 409)
-  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original] })
+  assert.deepEqual((await app.inject({ headers, url })).json(), { items: [original], clients: [] })
   for (const id of ['1901', '9999']) {
     assert.equal((await app.inject({ headers, method: 'PATCH', payload: pause, url: `${url}/${id}` })).statusCode, 404)
     assert.equal((await app.inject({ headers, method: 'POST', url: `${url}/${id}/disconnect` })).statusCode, 404)

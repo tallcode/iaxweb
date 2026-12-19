@@ -3,6 +3,7 @@ import { refreshAdminSession } from './admin-session'
 import AudioPage from './pages/AudioPage.vue'
 import CallsignsPage from './pages/CallsignsPage.vue'
 import LoginPage from './pages/LoginPage.vue'
+import NoticesPage from './pages/NoticesPage.vue'
 import RecordsPage from './pages/RecordsPage.vue'
 import UsersPage from './pages/UsersPage.vue'
 
@@ -24,6 +25,7 @@ export const router = createRouter({
     { component: CallsignsPage, meta: { requiresAuth: true, title: '呼号管理' }, path: '/callsigns' },
     { component: UsersPage, meta: { requiresAuth: true, requiresAdmin: true, title: '用户管理' }, path: '/users' },
     { component: AudioPage, meta: { requiresAuth: true, requiresAdmin: true, title: '音频管理' }, path: '/audio' },
+    { component: NoticesPage, meta: { requiresAuth: true, requiresAdmin: true, title: '公告管理' }, path: '/notices' },
   ],
 })
 

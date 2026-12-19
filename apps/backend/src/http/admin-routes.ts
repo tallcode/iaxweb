@@ -4,10 +4,11 @@ import type { AdminAuth } from '../admin/auth.js'
 import type { LoginRateLimiter } from '../admin/login-rate-limiter.js'
 import type { SpeakerReferenceService } from '../ai/speaker/speaker-references.js'
 import type { NodeDefinitions } from '../allmon3/types.js'
+import type { NoticeStore } from '../notices.js'
 import type { CallsignQueries, RecordListRepository } from '../records/ports.js'
 import type { SpotRelay } from '../spots/spot-relay.js'
 import type { AdminAudioRuntime } from './admin-audio-routes.js'
-import { adminCallsignSortSchema, loginSchema } from '@iaxweb/contracts'
+import { adminCallsignSortSchema, adminNoticesPageSchema, loginSchema } from '@iaxweb/contracts'
 import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
 import { registerUserRoutes } from './user-routes.js'
@@ -19,6 +20,7 @@ interface AdminRoutesOptions {
   audioRuntime?: AdminAudioRuntime
   loginRateLimiter: LoginRateLimiter
   nodeDefinitions?: NodeDefinitions
+  notices?: NoticeStore
   recordingsDirectory: string
   recordRepository: (RecordListRepository & CallsignQueries) | undefined
   speakerReferences?: Pick<SpeakerReferenceService, 'recognizeRecord'> | undefined
@@ -103,6 +105,25 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
   registerUserRoutes(app, adminAuth, requireAdministrator)
   if (options.audioRuntime)
     registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator)
+
+  const { notices } = options
+  if (notices) {
+    app.get('/notices', { preHandler: requireAdministrator }, async (_request, reply) =>
+      reply.header('cache-control', 'no-store').send(notices.list()))
+
+    app.put('/notices', { preHandler: requireAdministrator, bodyLimit: 1_048_576 }, async (request, reply) => {
+      const parsed = adminNoticesPageSchema.safeParse(request.body)
+      if (!parsed.success)
+        return reply.code(400).send({ message: '请检查公告内容和起止时间' })
+      const ids = parsed.data.items.flatMap(item => item.id ? [item.id] : [])
+      if (new Set(ids).size !== ids.length)
+        return reply.code(400).send({ message: '公告 ID 不能重复' })
+      const updated = notices.save(parsed.data)
+      if (!updated)
+        return reply.code(409).send({ message: '公告列表已变更，请刷新后再编辑' })
+      return reply.header('cache-control', 'no-store').send(updated)
+    })
+  }
 
   app.get<{ Querystring: { page?: string, sort?: string } }>('/callsigns', { preHandler: requireAuthentication }, async (request, reply) => {
     const { page: requestedPage = '1', sort: requestedSort = 'lastSeenAt' } = request.query

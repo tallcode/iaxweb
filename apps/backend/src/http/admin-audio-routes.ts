@@ -3,11 +3,19 @@ import type { AudioRuntime } from '../gateway/audio-runtime.js'
 import { updateAdminAudioSchema } from '@iaxweb/contracts'
 
 type RequireAdministrator = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>
-export type AdminAudioRuntime = Pick<AudioRuntime, 'list' | 'update' | 'disconnectClients'>
+export type AdminAudioRuntime = Pick<AudioRuntime, 'list' | 'update' | 'disconnectClients'> & {
+  streams: Pick<AudioRuntime['streams'], 'listAudioClients' | 'disconnectAudioClient'>
+}
 
 export function registerAdminAudioRoutes(app: FastifyInstance, audio: AdminAudioRuntime, requireAdministrator: RequireAdministrator): void {
   app.get('/audio', { preHandler: requireAdministrator }, async (_request, reply) =>
-    reply.header('cache-control', 'no-store').send({ items: audio.list() }))
+    reply.header('cache-control', 'no-store').send({ items: audio.list(), clients: audio.streams.listAudioClients() }))
+
+  app.post<{ Params: { nodeId: string, clientId: string } }>('/audio/:nodeId/clients/:clientId/disconnect', { preHandler: requireAdministrator }, async (request, reply) => {
+    const { nodeId, clientId } = request.params
+    const disconnected = audio.streams.disconnectAudioClient(nodeId, clientId)
+    return reply.header('cache-control', 'no-store').send({ disconnected: disconnected ? 1 : 0 })
+  })
 
   app.post<{ Params: { nodeId: string } }>('/audio/:nodeId/disconnect', { preHandler: requireAdministrator }, async (request, reply) => {
     const disconnected = audio.disconnectClients(request.params.nodeId)

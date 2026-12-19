@@ -38,7 +38,13 @@ export const adminAudioNodeSchema = z.object({
   aiEnabled: z.boolean(),
   connected: z.boolean(),
 })
-export const adminAudioPageSchema = z.object({ items: z.array(adminAudioNodeSchema) })
+export const adminAudioClientSchema = z.object({
+  id: z.uuid(),
+  ip: nonempty.nullable(),
+  nodeId: publicNodeIdSchema,
+  durationMs: z.number().int().nonnegative(),
+})
+export const adminAudioPageSchema = z.object({ items: z.array(adminAudioNodeSchema), clients: z.array(adminAudioClientSchema) })
 export const adminAudioDisconnectSchema = z.object({ disconnected: z.number().int().nonnegative() })
 export const updateAdminAudioSchema = z.strictObject({
   audioEnabled: z.boolean().optional(),
@@ -141,6 +147,7 @@ const publicNodeRuntimeStatusSchema = publicNodeStatusSchema.pick({
 export const publicStatusRuntimeSnapshotSchema = z.record(publicNodeIdSchema, publicNodeRuntimeStatusSchema)
 export const noticeSchema = z.object({
   id: z.string().trim().min(1).optional(),
+  enabled: z.boolean().default(true),
   title: z.string().trim().min(1),
   content: z.string().trim().min(1),
   startAt: z.iso.datetime({ offset: true }),
@@ -149,6 +156,11 @@ export const noticeSchema = z.object({
     z.iso.datetime({ offset: true }).optional(),
   ),
 }).refine(item => !item.endAt || Date.parse(item.endAt) > Date.parse(item.startAt))
+
+export const adminNoticesPageSchema = z.object({
+  revision: z.uuid(),
+  items: z.array(noticeSchema),
+})
 
 export const statusStreamMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('notices'), notices: z.array(noticeSchema) }),

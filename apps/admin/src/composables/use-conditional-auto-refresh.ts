@@ -7,10 +7,11 @@ const MINIMUM_REFRESH_INTERVAL_MS = 30_000
 interface ConditionalAutoRefreshOptions {
   canRefresh: () => boolean
   intervalMs?: number
+  atPageTopOnly?: boolean
   refresh: () => Promise<void>
 }
 
-// Refreshes only when the page is visible, online, and at the top. The caller
+// Refreshes only when the page is visible, online, and by default at the top. The caller
 // supplies page-specific eligibility and marks each successful manual or auto refresh.
 export function useConditionalAutoRefresh(options: ConditionalAutoRefreshOptions): {
   markRefreshed: () => void
@@ -68,7 +69,7 @@ export function useConditionalAutoRefresh(options: ConditionalAutoRefreshOptions
   }
 
   async function refreshIfStale(): Promise<void> {
-    if (options.canRefresh() && window.scrollY <= 0 && isOnline.value && isPageVisible.value && isRefreshStale())
+    if (options.canRefresh() && (options.atPageTopOnly === false || window.scrollY <= 0) && isOnline.value && isPageVisible.value && isRefreshStale())
       await options.refresh()
   }
 

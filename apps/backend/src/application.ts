@@ -23,7 +23,7 @@ import { registerNotFoundHandler } from './http/not-found.js'
 import { registerPublicRoutes } from './http/public-routes.js'
 import { registerStaticRoutes } from './http/static-routes.js'
 import { registerWebSocketRoutes } from './http/websocket-routes.js'
-import { watchNotices } from './notices.js'
+import { NoticeStore } from './notices.js'
 import { RecordRepository } from './records/record-repository.js'
 import { RecordingStore } from './records/recording-store.js'
 import { StatsCache } from './records/stats-cache.js'
@@ -99,6 +99,9 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   const { streams } = audioRuntime
 
   const app = Fastify({ bodyLimit: 16_384, logger: true })
+  const notices = new NoticeStore(repositoryRoot, items => streams.publishNotices(items))
+  app.addHook('onReady', async () => notices.start(message => app.log.warn(message)))
+  app.addHook('onClose', async () => notices.stop())
   registerNotFoundHandler(app)
   const stats = recordRepository && new StatsCache(
     resolve(repositoryRoot, 'data/stats/speech-activity.json'),
@@ -129,6 +132,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     audioRuntime,
     loginRateLimiter: new LoginRateLimiter(),
     nodeDefinitions,
+    notices,
     prefix: '/api/admin',
     recordingsDirectory: aiConfig.recordingsDirectory,
     recordRepository,
@@ -156,16 +160,10 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   })
 
   let shuttingDown = false
-  let stopNotices: (() => void) | undefined
   let stopWebSocketHeartbeat: (() => void) | undefined
 
   async function start(): Promise<void> {
     await app.ready()
-    stopNotices = watchNotices(
-      resolve(repositoryRoot, 'config/notices.json'),
-      notices => streams.publishNotices(notices),
-      message => app.log.warn(message),
-    )
     speakerReferences?.start()
     stopWebSocketHeartbeat = startWebSocketHeartbeat(app.websocketServer)
 
@@ -183,7 +181,6 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     app.log.info({ signal }, 'Shutting down')
 
     try {
-      stopNotices?.()
       allmon3.stop()
       aiService?.stop()
       speakerReferences?.stop()
