@@ -12,13 +12,15 @@ interface AudioSource {
 
 interface AudioClient {
   socket: WebSocket
+  revoke: (() => void) | undefined
   ip: string | null
   startedAt: number
 }
 
 const stopPlaybackMessage = JSON.stringify({ type: AUDIO_STOP_PLAYBACK })
 
-function stopPlayback(client: WebSocket): boolean {
+function stopPlayback({ socket: client, revoke }: AudioClient): boolean {
+  revoke?.()
   if (client.readyState !== client.OPEN)
     return false
   client.send(stopPlaybackMessage)
@@ -55,7 +57,7 @@ export class PublicStreams {
     return this.options.audioSources.has(nodeId)
   }
 
-  listenToAudio(nodeId: string, client: WebSocket, ip: string | null): void {
+  listenToAudio(nodeId: string, client: WebSocket, ip: string | null, revoke?: () => void): void {
     const source = this.options.audioSources.get(nodeId)
     if (!source) {
       client.close(1008, AUDIO_PLAYBACK_DISABLED)
@@ -68,7 +70,7 @@ export class PublicStreams {
       this.audioClients.set(nodeId, clients)
     }
     const id = randomUUID()
-    clients.set(id, { socket: client, ip, startedAt: performance.now() })
+    clients.set(id, { socket: client, ip, revoke, startedAt: performance.now() })
     this.refreshAudioListeners(nodeId, source)
     client.send(JSON.stringify(source.currentState))
     client.once('close', () => this.removeAudioClient(nodeId, id))
@@ -88,7 +90,7 @@ export class PublicStreams {
 
   disconnectAudioClient(nodeId: string, id: string): boolean {
     const client = this.removeAudioClient(nodeId, id)
-    return client ? stopPlayback(client.socket) : false
+    return client ? stopPlayback(client) : false
   }
 
   private removeAudioClient(nodeId: string, id: string): AudioClient | undefined {
@@ -118,8 +120,8 @@ export class PublicStreams {
     if (source)
       this.refreshAudioListeners(nodeId, source)
     let disconnected = 0
-    for (const { socket } of clients.values()) {
-      if (stopPlayback(socket))
+    for (const client of clients.values()) {
+      if (stopPlayback(client))
         disconnected++
     }
     return disconnected

@@ -1,0 +1,29 @@
+{
+  "name": "@iaxweb/captcha",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-2.0-or-later",
+  "exports": {
+    "./browser": "./src/browser.ts",
+    "./server": {
+      "types": "./src/server.ts",
+      "node": "./src/server.ts"
+    },
+    "./style.css": "./src/style.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@alicloud/captcha20230305": "^1.1.5",
+    "@alicloud/openapi-core": "^1.0.11"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.10",
+    "jsdom": "^31.0.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

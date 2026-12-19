@@ -12,6 +12,7 @@ export interface InitialSocket {
 }
 
 export interface ReconnectingWebSocketOptions {
+  ticket?: string | undefined
   binaryType?: BinaryType
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
   createSocket?: (url: string) => SocketLike
@@ -26,6 +27,7 @@ export interface ReconnectingWebSocketOptions {
 }
 
 export class ReconnectingWebSocket {
+  private readonly ticket: string | undefined
   private readonly binaryType: BinaryType | undefined
   private readonly clearTimer: (timer: ReturnType<typeof setTimeout>) => void
   private readonly createSocket: (url: string) => SocketLike
@@ -45,6 +47,7 @@ export class ReconnectingWebSocket {
 
   constructor(path: string, options: ReconnectingWebSocketOptions = {}) {
     this.path = path
+    this.ticket = options.ticket
     this.binaryType = options.binaryType
     this.delays = options.delays ?? [1_000, 2_000, 8_000, 30_000]
     this.maxFailures = options.maxFailures ?? Number.POSITIVE_INFINITY
@@ -103,7 +106,7 @@ export class ReconnectingWebSocket {
         firstMessage = false
         const challenge = typeof message.data === 'string' ? parseChallenge(message.data) : undefined
         if (challenge) {
-          socket.send(JSON.stringify({ type: 'verify', proof: computeWebSocketProof(challenge.nonce) }))
+          socket.send(JSON.stringify({ type: 'verify', proof: computeWebSocketProof(challenge.nonce), ticket: this.ticket }))
           return
         }
       }

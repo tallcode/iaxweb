@@ -5,10 +5,31 @@ import { loadConfig } from '../src/config.js'
 
 test('loads defaults', () => {
   const config = loadConfig({})
+  assert.equal(config.captcha, undefined)
   assert.equal(config.port, 3000)
   assert.equal(config.allmon3.baseUrl, 'http://172.16.211.199/allmon3/')
   assert.deepEqual(config.nats.servers, ['nats://127.0.0.1:4222'])
   assert.equal(config.nats.subjectRoot, 'iaxmon.nodes')
+})
+
+test('only requires the existing Aliyun CAPTCHA settings when enabled', () => {
+  const env = {
+    ALIYUN_CAPTCHA_ENABLED: 'true',
+    ALIYUN_CAPTCHA_PREFIX: 'prefix',
+    ALIYUN_CAPTCHA_SCENE_ID: 'scene',
+    ALIYUN_CAPTCHA_ACCESS_KEY_ID: 'test-id',
+    ALIYUN_CAPTCHA_ACCESS_KEY_SECRET: 'test-secret',
+  }
+  assert.equal(loadConfig({ ...env, ALIYUN_CAPTCHA_ENABLED: 'false' }).captcha, undefined)
+  assert.equal(loadConfig(env).captcha?.region, 'cn')
+  assert.deepEqual(loadConfig({ ...env, ALIYUN_CAPTCHA_REGION: 'sgp' }).captcha, {
+    region: 'sgp',
+    prefix: 'prefix',
+    sceneId: 'scene',
+    accessKeyId: 'test-id',
+    accessKeySecret: 'test-secret',
+  })
+  assert.throws(() => loadConfig({ ...env, ALIYUN_CAPTCHA_SCENE_ID: '' }), /ALIYUN_CAPTCHA_SCENE_ID/)
 })
 
 test('normalizes the Allmon3 base URL', () => {

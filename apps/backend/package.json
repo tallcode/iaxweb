@@ -20,6 +20,7 @@
     "@fastify/static": "^10.1.12",
     "@fastify/websocket": "^11.3.7",
     "@iaxweb/audio-protocol": "*",
+    "@iaxweb/captcha": "*",
     "@iaxweb/contracts": "*",
     "@lunarisapp/cmudict": "^1.0.2",
     "@nats-io/transport-node": "^3.5.0",

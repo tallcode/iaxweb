@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './site-layout.css';
+@import '@iaxweb/captcha/style.css';
 
 :root {
   --app-height: 100vh;

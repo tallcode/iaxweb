@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { inject, ref, watch } from 'vue'
+import { inject, onBeforeUnmount, ref, watch } from 'vue'
+import { warmupAudioAuthorization } from '../services/audio-authorization'
 import { audioPlayerKey } from '../services/audio-player'
 import { useStatusStore } from '../stores/status-store'
 
@@ -9,6 +10,13 @@ const player = inject(audioPlayerKey)!
 const status = useStatusStore()
 const dialog = ref<HTMLDialogElement>()
 const pendingNodeId = ref<string>()
+const failed = ref(false)
+let hideError: number | undefined
+watch(() => Object.values(status.statusSnapshot).some(node => node.AUDIO), (available) => {
+  if (available)
+    warmupAudioAuthorization()
+}, { immediate: true })
+onBeforeUnmount(() => window.clearTimeout(hideError))
 
 function hasAccepted(): boolean {
   try {
@@ -43,11 +51,16 @@ function accept(): void {
 }
 
 async function togglePlayer(nodeId: string): Promise<void> {
+  failed.value = false
+  window.clearTimeout(hideError)
   try {
     await player.toggle(nodeId)
   }
-  catch {
-    // The player cleans up failed starts; an older failure must not stop a newer session.
+  catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError')
+      return
+    failed.value = true
+    hideError = window.setTimeout(() => failed.value = false, 4000)
   }
 }
 
@@ -60,6 +73,9 @@ defineExpose({ toggle })
 </script>
 
 <template>
+  <p v-if="failed" role="alert" class="listening-error">
+    暂时无法开始收听，请重试
+  </p>
   <dialog
     ref="dialog"
     class="site-dialog listening-agreement"
@@ -97,6 +113,20 @@ defineExpose({ toggle })
 </template>
 
 <style>
+.listening-error {
+  position: fixed;
+  z-index: 50;
+  bottom: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.65rem 1rem;
+  border: 1px solid #70504b;
+  border-radius: 0.6rem;
+  background: #251e22;
+  color: #ffcec3;
+  white-space: nowrap;
+}
+
 .listening-agreement[open] {
   display: flex;
   flex-direction: column;

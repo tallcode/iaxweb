@@ -103,7 +103,11 @@ export const AUDIO_PLAYBACK_DISABLED = 'Audio playback disabled'
 export const AUDIO_STOP_PLAYBACK = 'stop-playback'
 export const WEBSOCKET_VERIFICATION_FAILED = 'Verification failed'
 export const webSocketChallengeSchema = z.object({ type: z.literal('challenge'), nonce: webSocketNonce })
-export const webSocketVerifySchema = z.object({ type: z.literal('verify'), proof: z.string().regex(/^[0-9a-f]{8}$/) })
+export const webSocketVerifySchema = z.object({
+  type: z.literal('verify'),
+  proof: z.string().regex(/^[0-9a-f]{8}$/),
+  ticket: z.string().length(43).optional(),
+})
 
 export function computeWebSocketProof(nonce: string): string {
   // FNV-1a over the ASCII characters of the hexadecimal nonce.

@@ -18,6 +18,13 @@ export class AudioStreamPlayer {
   private readonly playback = shallowRef<{ nodeId: string, context: AudioContext } | null>(null)
   private playbackVersion = 0
   private readonly scheduledSources = new Set<AudioBufferSourceNode>()
+  private readonly pending = shallowRef<AbortController>()
+
+  constructor(private readonly authorize?: (nodeId: string, signal: AbortSignal) => Promise<string | undefined>) {}
+
+  get verifying(): boolean {
+    return Boolean(this.pending.value)
+  }
 
   get playingNodeId(): string | null {
     return this.playback.value?.nodeId ?? null
@@ -36,12 +43,17 @@ export class AudioStreamPlayer {
     const version = ++this.playbackVersion
     const closing = this.releasePlayback()
     this.playback.value = { nodeId, context }
+    const controller = new AbortController()
+    this.pending.value = controller
     try {
-      await Promise.all([closing, context.resume()])
+      // Resume in the original click handler, before waiting for the CAPTCHA.
+      const [, , ticket] = await Promise.all([closing, context.resume(), this.authorize?.(nodeId, controller.signal)])
       if (version !== this.playbackVersion)
         return
+      this.pending.value = undefined
       this.resetTimeline()
       this.connection = new ReconnectingWebSocket(`/audio/${encodeURIComponent(nodeId)}`, {
+        ticket,
         binaryType: 'arraybuffer',
         delays: [1_000, 2_000, 8_000, 32_000],
         maxFailures: 4,
@@ -74,6 +86,8 @@ export class AudioStreamPlayer {
   }
 
   private async releasePlayback(closeSocket = true): Promise<void> {
+    this.pending.value?.abort()
+    this.pending.value = undefined
     const connection = this.connection
     this.connection = null
     if (closeSocket)

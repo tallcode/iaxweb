@@ -20,6 +20,7 @@ const cardElement = ref<HTMLElement | null>(null)
 const spectrumElement = ref<HTMLElement | null>(null)
 const audioPlayer = inject(audioPlayerKey)!
 const isPlaying = computed(() => audioPlayer.playingNodeId === props.nodeId)
+const verifying = computed(() => isPlaying.value && audioPlayer.verifying)
 let collapseTimer: ReturnType<typeof setTimeout> | undefined
 let pointerDownAt = 0
 let activePointerId: number | undefined
@@ -189,7 +190,8 @@ function transmitLabel(value: TransmitSource): string {
         </div>
         <div class="node-status">
           <span class="node-state">
-            <span v-if="showListenerCount" class="online-label listener-count">{{ listenerSummary }}</span>
+            <span v-if="verifying" class="online-label">验证中…</span>
+            <span v-else-if="showListenerCount" class="online-label listener-count">{{ listenerSummary }}</span>
             <span v-else-if="transmitSource" class="tx-label">{{ transmitLabel(transmitSource) }}</span>
             <span v-else class="online-label">
               <i class="dot" :class="isOnline ? 'online' : 'offline'" />
@@ -206,7 +208,7 @@ function transmitLabel(value: TransmitSource): string {
         <button
           class="audio-toggle"
           type="button"
-          :aria-label="isPlaying ? '停止播放' : '播放音频'"
+          :aria-label="verifying ? '取消验证' : isPlaying ? '停止播放' : '播放音频'"
           :aria-pressed="isPlaying"
           @click="emit('toggleAudio')"
         >

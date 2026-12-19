@@ -117,6 +117,40 @@ describe('audio playback', () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it('cancels authorization without opening a socket even if a ticket arrives late', async () => {
+    const verification = deferred()
+    const authorize = vi.fn(async (_node: string, _signal: AbortSignal) => {
+      await verification.promise
+      return 'ticket'
+    })
+    player = new AudioStreamPlayer(authorize)
+    const starting = player.start('1900')
+    contexts[0]!.resumeOperation.resolve()
+    expect(player.verifying).toBe(true)
+    expect(sockets).toHaveLength(0)
+    await player.toggle('1900')
+    expect(authorize.mock.calls[0]![1].aborted).toBe(true)
+    verification.resolve()
+    await starting
+    expect(player.verifying).toBe(false)
+    expect(player.playingNodeId).toBeNull()
+    expect(contexts[0]!.state).toBe('closed')
+    expect(sockets).toHaveLength(0)
+  })
+
+  it('releases the audio context when verification fails', async () => {
+    player = new AudioStreamPlayer(async () => {
+      throw new Error('denied')
+    })
+    const starting = player.start('1900')
+    contexts[0]!.resumeOperation.resolve()
+    await expect(starting).rejects.toThrow('denied')
+    expect(player.verifying).toBe(false)
+    expect(player.playingNodeId).toBeNull()
+    expect(contexts[0]!.state).toBe('closed')
+    expect(sockets).toHaveLength(0)
+  })
+
   it('does not open a socket when stopped before resume completes', async () => {
     const starting = player.start('1900')
     await player.stop()

@@ -1,3 +1,4 @@
+import type { CaptchaVerifier } from '@iaxweb/captcha/server'
 import type { SpotEvent } from '@iaxweb/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { RawData, WebSocket } from 'ws'
@@ -32,13 +33,13 @@ async function connectForVerification(app: FastifyInstance, path: string) {
   return { messages, nonce, socket }
 }
 
-function verificationReply(nonce: string): string {
-  return JSON.stringify({ type: 'verify', proof: computeWebSocketProof(nonce) })
+function verificationReply(nonce: string, ticket?: string): string {
+  return JSON.stringify({ type: 'verify', proof: computeWebSocketProof(nonce), ticket })
 }
 
-async function verify({ nonce, socket }: { nonce: string, socket: WebSocket }): Promise<unknown> {
+async function verify({ nonce, socket }: { nonce: string, socket: WebSocket }, ticket?: string): Promise<unknown> {
   const firstMessage = once(socket, 'message')
-  socket.send(verificationReply(nonce))
+  socket.send(verificationReply(nonce, ticket))
   const [data] = await firstMessage as [RawData, boolean]
   return JSON.parse(data.toString()) as unknown
 }
@@ -63,6 +64,8 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
   })
   await app.ready()
 
+  assert.deepEqual((await app.inject('/api/audio/captcha')).json(), { enabled: false })
+  assert.equal((await app.inject({ method: 'POST', url: '/api/audio/authorize' })).statusCode, 404)
   const missing = await app.inject({
     headers: { connection: 'upgrade', upgrade: 'websocket' },
     url: '/audio/missing',
@@ -84,6 +87,65 @@ test('Fastify WebSocket routes validate audio nodes and track clients', async (c
     type: 'snapshot',
     nodes: { 1234: { AUDIO: true, LISTENERS: 0, TYPE: 'HUB' } },
   })
+  status.socket.terminate()
+})
+
+test('only a verified CAPTCHA grants one audio connection on the requested HUB', async (context) => {
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyWebsocket)
+  const state = { type: 'state', online: true, speaking: false } as const
+  const source = { currentState: state, setListenerCount() {} }
+  const streams = new PublicStreams({
+    publicNodeIds: new Set(['1900', '1800']),
+    hasAiListener: () => false,
+    audioSources: new Map([['1900', source], ['1800', source]]),
+  })
+  const captcha: CaptchaVerifier = {
+    settings: { region: 'cn', prefix: 'example', sceneId: 'scene' },
+    async verify(param) {
+      if (param === 'valid')
+        return { status: 'verified' }
+      if (param === 'busy' || param === 'unavailable')
+        return { status: param }
+      return { status: 'rejected' }
+    },
+  }
+  await app.register(registerWebSocketRoutes, {
+    captcha,
+    currentSnapshot: () => ({}),
+    streams,
+  })
+  await app.ready()
+  const settings = await app.inject('/api/audio/captcha')
+  assert.equal(settings.headers['cache-control'], 'no-store')
+  assert.deepEqual(settings.json(), { enabled: true, ...captcha.settings })
+  const authorize = (captchaVerifyParam: string) => app.inject({
+    method: 'POST',
+    url: '/api/audio/authorize',
+    payload: { nodeId: '1900', captchaVerifyParam },
+  })
+  assert.equal((await authorize('')).statusCode, 400)
+  assert.equal((await authorize('invalid')).statusCode, 403)
+  assert.equal((await authorize('busy')).statusCode, 429)
+  assert.equal((await authorize('unavailable')).statusCode, 503)
+  const { ticket } = (await authorize('valid')).json<{ ticket: string }>()
+  assert.match(ticket, /^[\w-]{43}$/)
+  async function rejected(nodeId: string, key?: string) {
+    const { socket, nonce } = await connectForVerification(app, `/audio/${nodeId}`)
+    const closed = once(socket, 'close')
+    socket.send(verificationReply(nonce, key))
+    assert.equal((await closed)[0], 1008)
+  }
+  await rejected('1900')
+  await rejected('1800', ticket)
+  const audio = await connectForVerification(app, '/audio/1900')
+  assert.deepEqual(await verify(audio, ticket), state)
+  await rejected('1900', ticket)
+  assert.equal(streams.disconnectAudio('1900'), 1)
+  await rejected('1900', ticket)
+  const status = await connectForVerification(app, '/status')
+  assert.deepEqual(await verify(status), { type: 'snapshot', nodes: {} })
   status.socket.terminate()
 })
 

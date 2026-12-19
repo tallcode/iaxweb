@@ -1,9 +1,11 @@
+import type { CaptchaConfig } from '@iaxweb/captcha/server'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { SPEAKER_MODEL_NAME } from './ai/speaker/speaker-model.mjs'
 
 export interface AppConfig {
+  captcha?: CaptchaConfig
   allmon3: {
     baseUrl: string
     refreshIntervalMs: number
@@ -68,6 +70,30 @@ function optional(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return value || undefined
 }
 
+function loadCaptcha(env: NodeJS.ProcessEnv): CaptchaConfig | undefined {
+  const enabled = optional(env, 'ALIYUN_CAPTCHA_ENABLED') ?? 'false'
+  if (enabled === 'false')
+    return undefined
+  if (enabled !== 'true')
+    throw new Error('ALIYUN_CAPTCHA_ENABLED must be true or false')
+  const region = optional(env, 'ALIYUN_CAPTCHA_REGION') ?? 'cn'
+  if (region !== 'cn' && region !== 'sgp')
+    throw new Error('ALIYUN_CAPTCHA_REGION must be cn or sgp')
+  function required(name: string): string {
+    const value = optional(env, name)
+    if (!value)
+      throw new Error(`${name} is required when CAPTCHA is enabled`)
+    return value
+  }
+  return {
+    region,
+    prefix: required('ALIYUN_CAPTCHA_PREFIX'),
+    sceneId: required('ALIYUN_CAPTCHA_SCENE_ID'),
+    accessKeyId: required('ALIYUN_CAPTCHA_ACCESS_KEY_ID'),
+    accessKeySecret: required('ALIYUN_CAPTCHA_ACCESS_KEY_SECRET'),
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const portText = optional(env, 'PORT') ?? '3000'
   const port = Number(portText)
@@ -116,8 +142,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   )
   const publicCdnUrl = optional(env, 'PUBLIC_CDN_URL')
   const publicSiteUrl = optional(env, 'PUBLIC_SITE_URL')
+  const captcha = loadCaptcha(env)
 
   return {
+    ...(captcha ? { captcha } : {}),
     allmon3: {
       baseUrl: parsedAllmon3Url.toString(),
       refreshIntervalMs,

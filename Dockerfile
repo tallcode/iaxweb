@@ -8,11 +8,13 @@ COPY apps/backend/package.json apps/backend/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/public/package.json apps/public/package.json
 COPY packages/audio-protocol/package.json packages/audio-protocol/package.json
+COPY packages/captcha/package.json packages/captcha/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 RUN npm ci
 COPY apps/admin apps/admin
 COPY apps/public apps/public
 COPY packages/audio-protocol packages/audio-protocol
+COPY packages/captcha packages/captcha
 COPY packages/contracts packages/contracts
 COPY tsconfig.json ./
 RUN npm run build
@@ -24,6 +26,7 @@ COPY apps/backend/package.json apps/backend/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/public/package.json apps/public/package.json
 COPY packages/audio-protocol/package.json packages/audio-protocol/package.json
+COPY packages/captcha/package.json packages/captcha/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 RUN npm ci --omit=dev
 
@@ -46,6 +49,7 @@ COPY --from=deps /app/apps ./apps
 COPY --from=deps /app/packages ./packages
 COPY package.json tsconfig.json LICENSE ./
 COPY packages/audio-protocol packages/audio-protocol
+COPY packages/captcha packages/captcha
 COPY packages/contracts packages/contracts
 COPY apps/backend/src apps/backend/src
 COPY apps/backend/scripts apps/backend/scripts

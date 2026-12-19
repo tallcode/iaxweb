@@ -7,6 +7,7 @@ import { SiteFooter, SiteHeader } from './components/site-layout'
 import SpotPanel from './components/SpotPanel.vue'
 import { useMobileLayout } from './composables/use-mobile-layout'
 import { useTransmissionFavicon } from './composables/use-transmission-favicon'
+import { authorizeAudio } from './services/audio-authorization'
 import { audioPlayerKey, AudioStreamPlayer } from './services/audio-player'
 import { repeaterStateLabels, repeaterSummaryDots } from './services/status-presentation'
 import { useStatusStore } from './stores/status-store'
@@ -21,7 +22,7 @@ const hasDocumentScroll = computed(() => isStatsPage.value || isRepeatersPage.va
 const initialSpots = document.querySelector('meta[name="ai-spots"][content="enabled"]') !== null
 const showSpotPanel = computed(() => !hasDocumentScroll.value && (hasInitialSnapshot.value ? aiSpotEnabled.value : initialSpots))
 const headerRepeaters = computed(() => repeaterSummaryDots(statusSnapshot.value))
-const audioPlayer = new AudioStreamPlayer()
+const audioPlayer = new AudioStreamPlayer(authorizeAudio)
 
 provide(audioPlayerKey, audioPlayer)
 useTransmissionFavicon(statusSnapshot)

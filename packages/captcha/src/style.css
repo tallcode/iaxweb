@@ -1,0 +1,8 @@
+#aliyunCaptcha-window-popup {
+  color-scheme: light;
+  color: #1e293b;
+}
+
+#aliyunCaptcha-window-popup .aliyunCaptcha-top {
+  translate: 0 -6px;
+}

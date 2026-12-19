@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import fastifyCompress from '@fastify/compress'
 import fastifyCookie from '@fastify/cookie'
 import fastifyWebsocket from '@fastify/websocket'
+import { createCaptchaVerifier } from '@iaxweb/captcha/server'
 import { connect } from '@nats-io/transport-node'
 import Fastify from 'fastify'
 import { AdminAuth } from './admin/auth.js'
@@ -97,6 +98,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     spotPublishingEnabled,
   })
   const { streams } = audioRuntime
+  const captcha = config.captcha && createCaptchaVerifier(config.captcha)
 
   const app = Fastify({ bodyLimit: 16_384, logger: true })
   const notices = new NoticeStore(repositoryRoot, items => streams.publishNotices(items))
@@ -140,7 +142,11 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     sessionMaxAgeSeconds: AdminAuth.sessionMaxAgeSeconds,
     ...(spotRelay ? { spotRelay } : {}),
   })
-  app.register(registerWebSocketRoutes, { currentSnapshot: () => allmon3.currentSnapshot, streams })
+  app.register(registerWebSocketRoutes, {
+    currentSnapshot: () => allmon3.currentSnapshot,
+    streams,
+    ...(captcha ? { captcha } : {}),
+  })
 
   let repeaterEvents: RepeaterEvent[] = []
   try {

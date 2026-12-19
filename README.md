@@ -61,6 +61,43 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 
 可在 `config/events.json` 中维护中继大事记。文件是 JSON 数组，每条包含 `date`（`YYYY-MM-DD`）和 `description`（中文事件说明）。`/repeaters` 会自动按日期从新到旧显示。缺少该文件或数组为空时，页面隐藏大事记。修改后重启后端生效。Docker 部署时将文件放在宿主机的 `config/` 目录。
 
+### 网页收听验证
+
+可选用阿里云验证码 2.0 保护网页音频。默认关闭，关闭时不加载阿里云脚本。启用步骤如下。
+
+1. 在阿里云创建 [Web/H5 V3 无痕验证场景](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/scene-management)，配置弹出式二次验证。上线前确认场景使用正式策略。
+2. 在部署目录的 `.env` 中设置 `ALIYUN_CAPTCHA_ENABLED=true`、`ALIYUN_CAPTCHA_REGION=cn`（新加坡实例用 `sgp`）、`ALIYUN_CAPTCHA_PREFIX` 和 `ALIYUN_CAPTCHA_SCENE_ID`。为服务端配置有[验签权限](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/server-access)的 RAM 凭据 `ALIYUN_CAPTCHA_ACCESS_KEY_ID` 和 `ALIYUN_CAPTCHA_ACCESS_KEY_SECRET`。切勿将密钥放入前端或提交到仓库。
+3. 重启服务。使用 Compose 时重建容器以加载新环境变量。确保反向代理允许同源的 `GET /api/audio/captcha`、`POST /api/audio/authorize` 和原有的 WebSocket 连接。
+
+拓扑页发现开放收听的节点后预加载[阿里云验证组件](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/new-architecture-for-web-and-h5-client-access)。首次确认收听须知后、后续每次手动开始收听或切换节点时触发验证。需要二次验证时按弹窗提示操作。仅接受服务端验签通过的 `T001`，限流自动放行、测试模式和验签服务不可用时均拒绝新收听。已建立的收听、AI 和 `/status` 不需要重复验签。
+
+验签通过后，服务端生成仅限目标节点的内存凭证，通过音频 WebSocket 的首条验证消息提交。凭证首次使用期限为 30 秒，同一时间只允许一个连接，异常断线后可在 60 秒内重连。正常关闭和管理员断开会注销凭证。多实例部署需将授权请求与音频连接路由到同一实例。
+
+#### 在其他功能中复用验证码
+
+共享包 `@iaxweb/captcha` 提供浏览器和服务端两个入口。每个功能可以指定自己的配置路径。下面以表单提交为例，路径仅用于示例。
+
+```ts
+import { createCaptcha } from '@iaxweb/captcha/browser'
+
+const captcha = createCaptcha('/api/form/captcha')
+captcha.warmup() // 可选，在页面就绪时预加载
+
+async function submit(content: string, signal: AbortSignal) {
+  const captchaVerifyParam = await captcha.challenge(signal)
+  return fetch('/api/form', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content, captchaVerifyParam }),
+    signal,
+  })
+}
+```
+
+公开站已引入 `@iaxweb/captcha/style.css`，组件自行创建挂载点。单页共享一个 SDK 实例环境，各场景须采用相同地域和身份标，同一时刻只允许一个验证弹窗。关闭弹窗会抛出 `AbortError`，明确停用验证时返回 `undefined`，其他失败应中止提交。
+
+后端用 `@iaxweb/captcha/server` 的 `createCaptchaVerifier(config)` 创建验签服务，在启动时注入需要验证的路由。不同用途需要隔离时，分别配置场景 ID。通过 [HTTP 辅助函数](apps/backend/src/http/captcha.ts) 注册 `registerCaptchaSettingsRoute(app, '/api/form/captcha', captcha)`。业务接口由服务端决定是否启用验证，启用时要求非空的 `captchaVerifyParam`，在写入数据前执行 `if (!await verifyCaptcha(reply, captcha, captchaVerifyParam)) return reply`。示例可参考[收听授权接口](apps/backend/src/http/audio-authorization.ts)。
+
 ### 通知公告
 
 管理员可在 `/admin/notices` 新增、编辑和删除公告。公告数组保存在 `data/notices.json`，首次保存时自动创建文件。示例为一条不设结束时间的公告。
@@ -306,6 +343,7 @@ node scripts/pack-coverage.mjs BR5AI /path/to/coverage.geojson
 | `apps/admin/` | Vue / Vite 管理后台 |
 | `packages/contracts/` | 前后端共享类型和接口 Schema，`@iaxweb/contracts/node` 提供节点配置解析和中继目录渲染 |
 | `packages/audio-protocol/` | 公开站和后端共享的实时音频帧解析与 PCMU 解码 |
+| `packages/captcha/` | 阿里云无痕验证的浏览器组件、弹窗样式和服务端验签 |
 | `examples/ai/`、`scripts/` | AI 示例配置、备份和维护工具 |
 | `config/`、`data/` | 部署配置与运行数据，随宿主机管理 |
 
