@@ -4,6 +4,7 @@ defineProps<{
   configured: boolean
   enabled: boolean
   disabled: boolean
+  showLabel?: boolean
 }>()
 const emit = defineEmits<{ toggle: [] }>()
 </script>
@@ -29,7 +30,7 @@ const emit = defineEmits<{ toggle: [] }>()
       />
     </span>
     <span class="whitespace-nowrap text-xs" :class="enabled ? 'text-cyan-200' : 'text-slate-400'">
-      {{ configured ? enabled ? '已开启' : '已暂停' : '配置未启用' }}
+      {{ showLabel ? label : configured ? enabled ? '已开启' : '已暂停' : '配置未启用' }}
     </span>
   </button>
 </template>

@@ -28,10 +28,10 @@ let loading: Promise<void> | undefined
 
 // The SDK uses a single popup and one global region/prefix per document.
 let active: AbortSignal | undefined
+let warming: AbortController | undefined
 let prepared: {
-  url: string
-  settings: Promise<CaptchaConfigResponse>
-  ready: Promise<Challenge | undefined>
+  settings: CaptchaSettings
+  ready: Promise<Challenge>
 } | undefined
 
 async function loadScript({ region, prefix }: CaptchaSettings): Promise<void> {
@@ -64,8 +64,8 @@ async function loadScript({ region, prefix }: CaptchaSettings): Promise<void> {
   return loading
 }
 
-async function loadSettings(url: string): Promise<CaptchaConfigResponse> {
-  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+async function loadSettings(url: string, signal: AbortSignal): Promise<CaptchaConfigResponse> {
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) })
   if (!response.ok)
     throw new Error('Cannot load CAPTCHA settings')
   const config = await response.json() as CaptchaConfigResponse
@@ -157,42 +157,45 @@ async function initialize(sceneId: string): Promise<Challenge> {
   })
 }
 
-function prepareFor(url: string) {
-  if (prepared?.url === url)
-    return prepared
+function prepareFor(settings: CaptchaSettings): Promise<Challenge> {
+  if (prepared && prepared.settings.sceneId === settings.sceneId && prepared.settings.region === settings.region && prepared.settings.prefix === settings.prefix)
+    return prepared.ready
 
   // Never initialize a second scene while an earlier warmup is still running.
   const previous = prepared?.ready
-  const settings = previous ? previous.catch(() => {}).then(() => loadSettings(url)) : loadSettings(url)
-  const ready = settings.then(config => config.enabled ? prepare(config) : undefined)
-  prepared = { url, settings, ready }
+  const ready = previous ? previous.catch(() => {}).then(() => prepare(settings)) : prepare(settings)
+  prepared = { settings, ready }
   void ready.catch(() => {
     if (prepared?.ready === ready)
       prepared = undefined
   })
-  return prepared
+  return ready
 }
 
-function waitForChallenge(url: string, signal: AbortSignal, onRequired?: () => void) {
+function waitForChallenge(settings: CaptchaSettings, signal: AbortSignal) {
   // A cancelled caller must not cancel shared script loading or initialization.
-  const { settings, ready } = prepareFor(url)
-  return new Promise<Challenge | undefined>((resolve, reject) => {
+  return new Promise<Challenge>((resolve, reject) => {
+    signal.throwIfAborted()
     const abort = () => reject(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
-    void settings.then((config) => {
-      signal.throwIfAborted()
-      if (config.enabled)
-        onRequired?.()
-      return ready
-    }).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+    void prepareFor(settings).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }
 
 /** Bind a feature's settings endpoint. Only the feature's server can accept the result. */
 export function createCaptcha(configUrl: string) {
   function warmup(): void {
-    if (!active && !prepared)
-      void prepareFor(configUrl)
+    if (active || warming || prepared)
+      return
+    const controller = new AbortController()
+    warming = controller
+    void loadSettings(configUrl, controller.signal).then((config) => {
+      if (!controller.signal.aborted && config.enabled)
+        void prepareFor(config)
+    }).catch(() => {}).finally(() => {
+      if (warming === controller)
+        warming = undefined
+    })
   }
 
   /** Notify the caller only when a challenge is required, even if the SDK is still loading. */
@@ -202,10 +205,15 @@ export function createCaptcha(configUrl: string) {
       throw new Error('CAPTCHA verification already in progress')
     active = signal
     try {
-      const run = await waitForChallenge(configUrl, signal, onRequired)
+      // Reuse the SDK, but check the current policy on every user action.
+      warming?.abort()
+      const config = await loadSettings(configUrl, signal)
       signal.throwIfAborted()
-      if (!run)
+      if (!config.enabled)
         return undefined
+      onRequired?.()
+      const run = await waitForChallenge(config, signal)
+      signal.throwIfAborted()
       // Each attempt gets fresh callbacks and a single-use verification parameter.
       prepared = undefined
       return await run(signal)

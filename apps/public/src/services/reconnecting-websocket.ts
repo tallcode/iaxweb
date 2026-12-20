@@ -106,6 +106,13 @@ export class ReconnectingWebSocket {
         firstMessage = false
         const challenge = typeof message.data === 'string' ? parseChallenge(message.data) : undefined
         if (challenge) {
+          // A listener who started while verification was paused must restart
+          // manually if it was restored before a reconnect.
+          if (challenge.ticketRequired && !this.ticket) {
+            this.stop()
+            this.onExhausted()
+            return
+          }
           socket.send(JSON.stringify({ type: 'verify', proof: computeWebSocketProof(challenge.nonce), ticket: this.ticket }))
           return
         }

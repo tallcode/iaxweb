@@ -118,8 +118,9 @@ test('protected HUBs count every connection but send audio only to the owner of 
       return { status: 'rejected' }
     },
   }
+  const audioCaptcha = { enabled: true, verifier: captcha }
   await app.register(registerWebSocketRoutes, {
-    captcha,
+    audioCaptcha,
     currentSnapshot: () => ({}),
     streams,
   })
@@ -175,9 +176,40 @@ test('protected HUBs count every connection but send audio only to the owner of 
   assert.equal(streams.disconnectAudio('1800'), 1)
   const revoked = await connect('1900', ticket)
   assert.equal(streams.listAudioClients()[0]?.valid, false)
-  revoked.socket.terminate()
   const status = await connectForVerification(app, '/status')
   assert.deepEqual(await verify(status), { type: 'snapshot', nodes: {} })
+  const activeTicket = (await authorize('valid')).json<{ ticket: string }>().ticket
+  const active = await connect('1900', activeTicket)
+  audioCaptcha.enabled = false
+  assert.deepEqual((await app.inject('/api/audio/captcha')).json(), { enabled: false })
+  assert.equal((await authorize('unavailable')).statusCode, 204)
+  const open = await connect('1800')
+  streams.publishAudio('1900', frame, true)
+  streams.publishAudio('1800', frame, true)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.deepEqual(active.messages, [state, frame])
+  assert.deepEqual(open.messages, [state, frame])
+  assert.deepEqual(revoked.messages, [state])
+
+  const pending = await connectForVerification(app, '/audio/1900')
+  const listeners = [active, open, revoked]
+  const closed = [...listeners, pending].map(client => once(client.socket, 'close'))
+  audioCaptcha.enabled = true
+  streams.disconnectAllAudio()
+  pending.socket.send(verificationReply(pending.nonce))
+  for (const [code, reason] of await Promise.all(closed)) {
+    assert.equal(code, 1008)
+    assert.equal(reason.toString(), AUDIO_PLAYBACK_DISABLED)
+  }
+  for (const client of listeners)
+    assert.deepEqual(client.messages.at(-1), { type: AUDIO_STOP_PLAYBACK })
+  assert.deepEqual(streams.listAudioClients(), [])
+  assert.equal(status.socket.readyState, status.socket.OPEN)
+  assert.deepEqual((await app.inject('/api/audio/captcha')).json(), { enabled: true, ...captcha.settings })
+  assert.equal((await authorize('invalid')).statusCode, 403)
+  const stale = await connect('1900', activeTicket)
+  assert.equal(streams.listAudioClients()[0]?.valid, false)
+  stale.socket.terminate()
   status.socket.terminate()
 })
 

@@ -69,7 +69,9 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 2. 在部署目录的 `.env` 中设置 `ALIYUN_CAPTCHA_ENABLED=true`、`ALIYUN_CAPTCHA_REGION=cn`（新加坡实例用 `sgp`）、`ALIYUN_CAPTCHA_PREFIX` 和 `ALIYUN_CAPTCHA_SCENE_ID`。为服务端配置有[验签权限](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/server-access)的 RAM 凭据 `ALIYUN_CAPTCHA_ACCESS_KEY_ID` 和 `ALIYUN_CAPTCHA_ACCESS_KEY_SECRET`。切勿将密钥放入前端或提交到仓库。
 3. 重启服务。使用 Compose 时重建容器以加载新环境变量。确保反向代理允许同源的 `GET /api/audio/captcha`、`POST /api/audio/authorize` 和原有的 WebSocket 连接。
 
-拓扑页发现开放收听的节点后预加载[阿里云验证组件](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/new-architecture-for-web-and-h5-client-access)。首次确认收听须知后、后续每次手动开始收听或切换节点时触发验证。需要二次验证时按弹窗提示操作。仅接受服务端验签通过的 `T001`，限流自动放行、测试模式和验签服务不可用时均拒绝新收听。已建立的收听、AI 和 `/status` 不需要重复验签。
+管理员可在 `/admin/audio` 的「刷新状态」左侧切换「开启人机验证」。只有 `ALIYUN_CAPTCHA_ENABLED=true` 时开关可用，默认开启。关闭验证时，已连接的网页客户端保持原状。重新开启时，当前服务实例会断开所有 HUB 的网页收听连接，包括有效和无效连接。页面停止播放，用户需手动点击播放并通过验证。两种操作都不影响 AI 监听。设置只保存在内存中，服务重启后恢复环境变量的值。
+
+拓扑页发现开放收听的节点后，按当前开关预加载[阿里云验证组件](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/new-architecture-for-web-and-h5-client-access)。首次确认收听须知后、后续每次手动开始收听或切换节点时，页面重新读取开关，开启时才触发验证。需要二次验证时按弹窗提示操作。仅接受服务端验签通过的 `T001`，限流自动放行、测试模式和验签服务不可用时均拒绝新收听。
 
 验签通过后，服务端生成仅限目标节点的内存凭证，通过音频 WebSocket 的首条验证消息提交。凭证首次使用期限为 30 秒，同一时间只允许一个连接，异常断线后可在 60 秒内重连。正常关闭和管理员断开会注销凭证。多实例部署需将授权请求与音频连接路由到同一实例。
 
@@ -96,7 +98,7 @@ async function submit(content: string, signal: AbortSignal) {
 
 公开站已引入 `@iaxweb/captcha/style.css`，组件自行创建挂载点。单页共享一个 SDK 实例环境，各场景须采用相同地域和身份标，同一时刻只允许一个验证弹窗。关闭弹窗会抛出 `AbortError`，明确停用验证时返回 `undefined`，其他失败应中止提交。
 
-后端用 `@iaxweb/captcha/server` 的 `createCaptchaVerifier(config)` 创建验签服务，在启动时注入需要验证的路由。不同用途需要隔离时，分别配置场景 ID。通过 [HTTP 辅助函数](apps/backend/src/http/captcha.ts) 注册 `registerCaptchaSettingsRoute(app, '/api/form/captcha', captcha)`。业务接口由服务端决定是否启用验证，启用时要求非空的 `captchaVerifyParam`，在写入数据前执行 `if (!await verifyCaptcha(reply, captcha, captchaVerifyParam)) return reply`。示例可参考[收听授权接口](apps/backend/src/http/audio-authorization.ts)。
+后端用 `@iaxweb/captcha/server` 的 `createCaptchaVerifier(config)` 创建验签服务，在启动时注入需要验证的路由。不同用途需要隔离时，分别配置场景 ID。通过 [HTTP 辅助函数](apps/backend/src/http/captcha.ts) 注册 `registerCaptchaSettingsRoute(app, '/api/form/captcha', () => captcha)`。回调在每次请求时读取当前验签服务，停用时返回 `undefined`。业务接口由服务端决定是否启用验证，启用时要求非空的 `captchaVerifyParam`，在写入数据前执行 `if (!await verifyCaptcha(reply, captcha, captchaVerifyParam)) return reply`。示例可参考[收听授权接口](apps/backend/src/http/audio-authorization.ts)。
 
 ### 通知公告
 

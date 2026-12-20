@@ -111,6 +111,11 @@ export class PublicStreams {
     return client
   }
 
+  disconnectAllAudio(): void {
+    for (const nodeId of this.audioClients.keys())
+      this.disconnectAudio(nodeId)
+  }
+
   disconnectAudio(nodeId: string): number {
     const clients = this.audioClients.get(nodeId)
     // Detach this group before closing so late close events cannot affect new listeners.

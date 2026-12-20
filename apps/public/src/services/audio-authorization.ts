@@ -18,6 +18,8 @@ export async function authorizeAudio(nodeId: string, signal: AbortSignal, onRequ
   })
   if (!response.ok)
     throw new Error('Audio authorization rejected')
+  if (response.status === 204)
+    return undefined
   const result = await response.json() as { ticket?: string }
   if (!result.ticket)
     throw new Error('Missing audio ticket')

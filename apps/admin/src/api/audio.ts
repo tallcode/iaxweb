@@ -1,10 +1,17 @@
 import type { UpdateAdminAudioInput } from '@iaxweb/contracts'
-import { adminAudioDisconnectSchema, adminAudioNodeSchema, adminAudioPageSchema, updateAdminAudioSchema } from '@iaxweb/contracts'
+import { adminAudioDisconnectSchema, adminAudioNodeSchema, adminAudioPageSchema, updateAdminAudioCaptchaSchema, updateAdminAudioSchema } from '@iaxweb/contracts'
 import { parseInput, requestJson } from './client'
 
 export const audioApi = {
   list(signal?: AbortSignal) {
     return requestJson('/api/admin/audio', adminAudioPageSchema, { signal })
+  },
+  updateCaptcha(enabled: boolean, signal?: AbortSignal) {
+    return requestJson('/api/admin/audio/captcha', adminAudioPageSchema, {
+      method: 'PATCH',
+      body: parseInput(updateAdminAudioCaptchaSchema, { enabled }, '请选择有效的人机验证状态'),
+      signal,
+    })
   },
   disconnect(nodeId: string, signal?: AbortSignal) {
     return requestJson(`/api/admin/audio/${encodeURIComponent(nodeId)}/disconnect`, adminAudioDisconnectSchema, {

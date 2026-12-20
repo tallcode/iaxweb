@@ -71,6 +71,31 @@ describe('reconnecting WebSocket', () => {
     connection.stop()
   })
 
+  it('returns a ticketless player to idle when verification resumes before reconnect', () => {
+    const original = new FakeSocket()
+    const retry = new FakeSocket()
+    const onExhausted = vi.fn()
+    const setTimer = vi.fn((callback: () => void) => {
+      callback()
+      return 1 as unknown as ReturnType<typeof setTimeout>
+    })
+    const connection = new ReconnectingWebSocket('/audio/1900', {
+      createSocket: vi.fn().mockReturnValueOnce(original).mockReturnValueOnce(retry),
+      onExhausted,
+      setTimer,
+      url: () => 'ws://example/audio/1900',
+    })
+    const challenge = { type: 'challenge', nonce: '0123456789abcdef0123456789abcdef' }
+    connection.start()
+    original.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(challenge) }))
+    expect(original.sent).toHaveLength(1)
+    original.close(1006)
+    retry.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ ...challenge, ticketRequired: true }) }))
+    expect(retry.sent).toHaveLength(0)
+    expect(onExhausted).toHaveBeenCalledOnce()
+    expect(setTimer).toHaveBeenCalledOnce()
+  })
+
   it('does not retry after the server rejects verification', () => {
     const socket = new FakeSocket()
     const setTimer = vi.fn(() => 1 as unknown as ReturnType<typeof setTimeout>)

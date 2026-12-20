@@ -98,7 +98,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
     spotPublishingEnabled,
   })
   const { streams } = audioRuntime
-  const captcha = config.captcha && createCaptchaVerifier(config.captcha)
+  const audioCaptcha = config.captcha && { enabled: true, verifier: createCaptchaVerifier(config.captcha) }
 
   const app = Fastify({ bodyLimit: 16_384, logger: true })
   const notices = new NoticeStore(repositoryRoot, items => streams.publishNotices(items))
@@ -131,6 +131,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   app.register(registerCoverageRoutes, { directory: resolve(repositoryRoot, 'data/coverage') })
   app.register(registerAdminRoutes, {
     adminAuth,
+    ...(audioCaptcha ? { audioCaptcha } : {}),
     audioRuntime,
     loginRateLimiter: new LoginRateLimiter(),
     nodeDefinitions,
@@ -145,7 +146,7 @@ export function createApplication({ config, aiConfig, nodeDefinitions, repositor
   app.register(registerWebSocketRoutes, {
     currentSnapshot: () => allmon3.currentSnapshot,
     streams,
-    ...(captcha ? { captcha } : {}),
+    ...(audioCaptcha ? { audioCaptcha } : {}),
   })
 
   let repeaterEvents: RepeaterEvent[] = []

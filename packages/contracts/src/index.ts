@@ -1,7 +1,9 @@
 import type { z } from 'zod'
 import type {
+  adminAudioCaptchaSchema,
   adminAudioClientSchema,
   adminAudioNodeSchema,
+  adminAudioPageSchema,
   adminCallsignSortSchema,
   adminCallsignsPageSchema,
   adminNoticesPageSchema,
@@ -29,8 +31,10 @@ import type {
 export type TransmitSource = Exclude<PublicNodeStatus['TX_SOURCE'], undefined>
 export type NodeType = NonNullable<PublicNodeStatus['TYPE']>
 export type AdminRole = AdminSession['role']
+export type AdminAudioCaptcha = z.output<typeof adminAudioCaptchaSchema>
 export type AdminAudioClient = z.output<typeof adminAudioClientSchema>
 export type AdminAudioNode = z.output<typeof adminAudioNodeSchema>
+export type AdminAudioPage = z.output<typeof adminAudioPageSchema>
 export type UpdateAdminAudioInput = z.output<typeof updateAdminAudioSchema>
 export type AdminSession = z.output<typeof adminSessionSchema>
 export type AdminUsersPage = z.output<typeof adminUsersPageSchema>
@@ -124,6 +128,7 @@ export {
   spotEventSchema,
   spotHistorySchema,
   statusStreamMessageSchema,
+  updateAdminAudioCaptchaSchema,
   updateAdminAudioSchema,
   updateUserSchema,
   WEBSOCKET_VERIFICATION_FAILED,

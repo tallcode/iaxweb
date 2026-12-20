@@ -8,6 +8,7 @@ import type { NoticeStore } from '../notices.js'
 import type { CallsignQueries, RecordListRepository } from '../records/ports.js'
 import type { SpotRelay } from '../spots/spot-relay.js'
 import type { AdminAudioRuntime } from './admin-audio-routes.js'
+import type { AudioCaptcha } from './audio-authorization.js'
 import { adminCallsignSortSchema, adminNoticesPageSchema, loginSchema } from '@iaxweb/contracts'
 import { registerAdminAudioRoutes } from './admin-audio-routes.js'
 import { registerRecordRoutes } from './record-routes.js'
@@ -17,6 +18,7 @@ const ADMIN_COOKIE = 'admin_token'
 
 interface AdminRoutesOptions {
   adminAuth: AdminAuth | undefined
+  audioCaptcha?: Pick<AudioCaptcha, 'enabled'>
   audioRuntime?: AdminAudioRuntime
   loginRateLimiter: LoginRateLimiter
   nodeDefinitions?: NodeDefinitions
@@ -104,7 +106,7 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
 
   registerUserRoutes(app, adminAuth, requireAdministrator)
   if (options.audioRuntime)
-    registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator)
+    registerAdminAudioRoutes(app, options.audioRuntime, requireAdministrator, options.audioCaptcha)
 
   const { notices } = options
   if (notices) {

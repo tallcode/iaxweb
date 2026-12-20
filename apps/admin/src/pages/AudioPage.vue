@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AdminAudioClient, AdminAudioNode } from '@iaxweb/contracts'
+import type { AdminAudioCaptcha, AdminAudioClient, AdminAudioNode, AdminAudioPage } from '@iaxweb/contracts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { audioApi } from '../api/audio'
@@ -11,6 +11,7 @@ import { useAdminLogout } from '../composables/use-admin-logout'
 import { useConditionalAutoRefresh } from '../composables/use-conditional-auto-refresh'
 
 const router = useRouter()
+const captcha = ref<AdminAudioCaptcha>({ configured: false, enabled: false })
 const nodes = ref<AdminAudioNode[]>([])
 const clients = ref<AdminAudioClient[]>([])
 const receivedAt = ref(0)
@@ -43,6 +44,15 @@ async function reportError(error: unknown, fallback: string): Promise<void> {
     status.value = apiErrorMessage(error, fallback)
 }
 
+function applyPage(page: AdminAudioPage): void {
+  captcha.value = page.captcha
+  nodes.value = page.items
+  clients.value = page.clients
+  receivedAt.value = performance.now()
+  status.value = ''
+  refresh.markRefreshed()
+}
+
 async function load(background = false): Promise<void> {
   if (disabled.value)
     return
@@ -56,13 +66,8 @@ async function load(background = false): Promise<void> {
   request = activeRequest
   try {
     const page = await audioApi.list(activeRequest.signal)
-    if (!activeRequest.signal.aborted) {
-      nodes.value = page.items
-      clients.value = page.clients
-      receivedAt.value = performance.now()
-      status.value = ''
-      refresh.markRefreshed()
-    }
+    if (!activeRequest.signal.aborted)
+      applyPage(page)
   }
   catch (error) {
     if (!activeRequest.signal.aborted)
@@ -97,6 +102,16 @@ async function save(action: (signal: AbortSignal) => Promise<void>, fallback: st
     saving.value = false
     request = undefined
   }
+}
+
+function toggleCaptcha(): void {
+  if (!captcha.value.configured)
+    return
+  void save(async (signal) => {
+    const page = await audioApi.updateCaptcha(!captcha.value.enabled, signal)
+    if (!signal.aborted)
+      applyPage(page)
+  }, '更新人机验证失败，请刷新状态后重试')
 }
 
 function disconnectClient(client: AdminAudioClient): void {
@@ -137,7 +152,8 @@ function applyAction(node: AdminAudioNode, action: 'audio' | 'ai' | 'disconnect'
   <div class="min-h-dvh bg-slate-950 text-slate-100">
     <AdminPageHeader :logging-out="loggingOut" :disabled="saving" @logout="logout" />
     <main :inert="loggingOut" class="mx-auto w-full max-w-6xl px-4 pt-24 pb-8 sm:px-6 lg:px-8">
-      <div class="mb-5 flex justify-end">
+      <div class="mb-5 flex items-center justify-end gap-4">
+        <AudioNodeSwitch label="开启人机验证" show-label :configured="captcha.configured" :enabled="captcha.enabled" :disabled="disabled" @toggle="toggleCaptcha" />
         <button type="button" :disabled="disabled" class="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50" @click="load()">
           {{ loading ? '刷新中…' : '刷新状态' }}
         </button>

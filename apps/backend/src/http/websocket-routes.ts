@@ -1,10 +1,10 @@
-import type { CaptchaVerifier } from '@iaxweb/captcha/server'
 import type { FastifyInstance } from 'fastify'
 import type { RawData, WebSocket } from 'ws'
 import type { StatusSnapshot } from '../allmon3/index.js'
 import type { PublicStreams } from '../gateway/public-streams.js'
+import type { AudioCaptcha } from './audio-authorization.js'
 import { randomBytes } from 'node:crypto'
-import { computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketVerifySchema } from '@iaxweb/contracts'
+import { AUDIO_PLAYBACK_DISABLED, computeWebSocketProof, WEBSOCKET_VERIFICATION_FAILED, webSocketVerifySchema } from '@iaxweb/contracts'
 import { registerAudioAuthorization } from './audio-authorization.js'
 import { audioClientIp } from './audio-client-ip.js'
 
@@ -19,13 +19,13 @@ interface AudioParams {
 }
 
 interface WebSocketRoutesOptions {
-  captcha?: CaptchaVerifier
+  audioCaptcha?: AudioCaptcha
   currentSnapshot: () => StatusSnapshot | undefined
   streams: Pick<PublicStreams, 'hasAudio' | 'listenToAudio' | 'listenToStatus'>
 }
 
-export async function registerWebSocketRoutes(app: FastifyInstance, { currentSnapshot, streams, captcha }: WebSocketRoutesOptions): Promise<void> {
-  const tickets = registerAudioAuthorization(app, captcha, nodeId => streams.hasAudio(nodeId))
+export async function registerWebSocketRoutes(app: FastifyInstance, { currentSnapshot, streams, audioCaptcha }: WebSocketRoutesOptions): Promise<void> {
+  const tickets = registerAudioAuthorization(app, audioCaptcha, nodeId => streams.hasAudio(nodeId))
   app.get<{ Params: AudioParams }>('/audio/:nodeId', {
     websocket: true,
     preValidation: async (request, reply) => {
@@ -34,13 +34,20 @@ export async function registerWebSocketRoutes(app: FastifyInstance, { currentSna
     },
   }, async (socket, request) => {
     const { nodeId } = request.params
-    const verified = await verifySocket(socket, tickets ? protectedAudioVerifySchema : webSocketVerifySchema)
+    const ticketRequired = audioCaptcha?.enabled
+    const verified = await verifySocket(socket, ticketRequired)
     if (!verified || socket.readyState !== socket.OPEN)
       return
+    // A handshake started during the pause wasn't in the listener list at disconnect.
+    if (!ticketRequired && audioCaptcha?.enabled) {
+      socket.close(1008, AUDIO_PLAYBACK_DISABLED)
+      return
+    }
     const { ticket } = verified
-    const valid = !tickets || tickets.claim(ticket, nodeId, socket)
+    const claimed = tickets?.claim(ticket, nodeId, socket)
+    const valid = !audioCaptcha?.enabled || claimed === true
     // A duplicate connection must never revoke the original listener's ticket.
-    const revoke = valid && tickets && ticket ? () => tickets.revoke(ticket) : undefined
+    const revoke = claimed && tickets && ticket ? () => tickets.revoke(ticket) : undefined
     streams.listenToAudio(nodeId, socket, audioClientIp(request.raw), { valid, revoke })
   })
 
@@ -52,7 +59,8 @@ export async function registerWebSocketRoutes(app: FastifyInstance, { currentSna
 
 type Verification = ReturnType<typeof webSocketVerifySchema.parse>
 
-function verifySocket(socket: WebSocket, schema: VerifySchema = webSocketVerifySchema): Promise<Verification | undefined> {
+function verifySocket(socket: WebSocket, ticketRequired = false): Promise<Verification | undefined> {
+  const schema = ticketRequired ? protectedAudioVerifySchema : webSocketVerifySchema
   const nonce = randomBytes(16).toString('hex')
   const expectedProof = computeWebSocketProof(nonce)
   return new Promise((resolve) => {
@@ -82,7 +90,7 @@ function verifySocket(socket: WebSocket, schema: VerifySchema = webSocketVerifyS
 
     socket.once('message', onVerify)
     socket.once('close', onClose)
-    socket.send(JSON.stringify({ type: 'challenge', nonce }))
+    socket.send(JSON.stringify({ type: 'challenge', nonce, ticketRequired: ticketRequired || undefined }))
   })
 }
 

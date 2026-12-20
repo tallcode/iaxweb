@@ -5,6 +5,11 @@ import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { registerCaptchaSettingsRoute, verifyCaptcha } from './captcha.js'
 
+export interface AudioCaptcha {
+  enabled: boolean
+  readonly verifier: CaptchaVerifier
+}
+
 const authorizeRequest = z.object({
   nodeId: z.string().min(1),
   captchaVerifyParam: z.string().min(1),
@@ -59,8 +64,8 @@ class AudioTickets {
   }
 }
 
-export function registerAudioAuthorization(app: FastifyInstance, captcha: CaptchaVerifier | undefined, hasAudio: (nodeId: string) => boolean) {
-  registerCaptchaSettingsRoute(app, '/api/audio/captcha', captcha)
+export function registerAudioAuthorization(app: FastifyInstance, captcha: AudioCaptcha | undefined, hasAudio: (nodeId: string) => boolean) {
+  registerCaptchaSettingsRoute(app, '/api/audio/captcha', () => captcha?.enabled ? captcha.verifier : undefined)
   if (!captcha)
     return undefined
 
@@ -75,10 +80,15 @@ export function registerAudioAuthorization(app: FastifyInstance, captcha: Captch
     const { nodeId, captchaVerifyParam } = input.data
     if (!hasAudio(nodeId))
       return reply.code(404).send({ message: '节点未开放收听' })
-    if (!await verifyCaptcha(reply, captcha, captchaVerifyParam, '收听验证未通过'))
+    // The administrator may have paused verification while the popup was open.
+    if (!captcha.enabled)
+      return reply.code(204).send()
+    if (!await verifyCaptcha(reply, captcha.verifier, captchaVerifyParam, '收听验证未通过'))
       return reply
     if (!hasAudio(nodeId))
       return reply.code(404).send({ message: '节点未开放收听' })
+    if (!captcha.enabled)
+      return reply.code(204).send()
     return { ticket: tickets.issue(nodeId) }
   })
   return tickets

@@ -25,6 +25,29 @@ it('skips the required callback and SDK for disabled or invalid settings', async
   expect(document.querySelector('script[src*="aliyunCaptcha"]')).toBeNull()
 })
 
+it('checks for changes after warmup without waiting for a disabled SDK or caching the disabled state', async () => {
+  const { createCaptcha } = await import('../src/browser.js')
+  vi.useFakeTimers()
+  const settings = { enabled: true, prefix: 'example', region: 'cn', sceneId: 'scene' }
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json(settings))
+    .mockResolvedValueOnce(Response.json({ enabled: false }))
+    .mockResolvedValueOnce(Response.json(settings)))
+  const onRequired = vi.fn()
+  window.initAliyunCaptcha = options => options.getInstance({ startTracelessVerification: () => options.success('fresh') })
+  const captcha = createCaptcha('/captcha')
+  captcha.warmup()
+  await vi.advanceTimersByTimeAsync(0)
+  const script = document.querySelector('script[src*="aliyunCaptcha"]')!
+  await expect(captcha.challenge(undefined, onRequired)).resolves.toBeUndefined()
+  expect(onRequired).not.toHaveBeenCalled()
+  const pending = captcha.challenge(undefined, onRequired)
+  script.dispatchEvent(new Event('load'))
+  await vi.advanceTimersByTimeAsync(2200)
+  await expect(pending).resolves.toBe('fresh')
+  expect(onRequired).toHaveBeenCalledOnce()
+})
+
 it('shares script loading, isolates scenes and ignores late callbacks from a cancelled challenge', async () => {
   const { createCaptcha } = await import('../src/browser.js')
   vi.useFakeTimers()
@@ -56,7 +79,7 @@ it('shares script loading, isolates scenes and ignores late callbacks from a can
   document.querySelector('script[src*="aliyunCaptcha"]')!.dispatchEvent(new Event('load'))
   await vi.advanceTimersByTimeAsync(2200)
   expect(start).toHaveBeenCalledOnce()
-  expect(fetchConfig).toHaveBeenCalledOnce()
+  expect(fetchConfig).toHaveBeenCalledTimes(2)
   controller.abort()
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   expect(onRequired).toHaveBeenCalledOnce()

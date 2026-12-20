@@ -1,9 +1,10 @@
 import type { CaptchaConfigResponse, CaptchaVerifier } from '@iaxweb/captcha/server'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 
-export function registerCaptchaSettingsRoute(app: FastifyInstance, path: string, captcha: CaptchaVerifier | undefined): void {
+export function registerCaptchaSettingsRoute(app: FastifyInstance, path: string, getCaptcha: () => CaptchaVerifier | undefined): void {
   app.get(path, async (_request, reply): Promise<CaptchaConfigResponse> => {
     reply.header('cache-control', 'no-store')
+    const captcha = getCaptcha()
     if (!captcha)
       return { enabled: false }
     const { region, prefix, sceneId } = captcha.settings
