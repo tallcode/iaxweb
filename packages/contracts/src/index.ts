@@ -83,6 +83,7 @@ export {
 } from './callsign.js'
 export {
   formatRepeaterEventDate,
+  nodesInConfigOrder,
   normalizeRepeaterName,
   parseRepeaterEvents,
   parseRepeaterList,

@@ -57,6 +57,8 @@ ALLMON3_BASE_URL=http://allmon.example/allmon3/
 - `AUDIO: true` 开放该节点的网页实时收听。公开站在已开放收听的 HUB 卡片上显示播放按钮。首次播放需确认收听须知。确认在当前标签页会话内有效，刷新页面后仍然有效。浏览器禁用会话存储时，每次开始播放都需重新确认。
 - `AI: true` 启用该节点的 AI 值机员，需填写对应的 [AI 配置](#ai-与记录管理)。两个开关独立，任意一项为 `true` 时，后端订阅该节点的音频。两项默认均为关闭。
 - 地图优先使用 `LOCATION` 中的 WGS84 经纬度。省略 `LOCATION` 时，按 `GB` 使用县区内部中心。
+- 左上角的中继状态圆点按 HUB 分组，组间用竖线分隔。HUB 和组内中继均按 `config/nodes.json` 顶层的书写顺序排列。分组取决于 `LINK` 中的直连关系，连接多个 HUB 的中继归入最先出现的 HUB，未关联 HUB 的中继单独排在最后。
+- `/repeaters` 按 `config/nodes.json` 顶层的书写顺序列出所有 `REPEATER`，跳过 HUB。调整显示顺序时直接移动节点条目，无需修改节点号或 `LINK`。
 - `MODE` 填写中继支持的模式数组，例如 `["FM"]` 或 `["FM", "C4FM"]`。`/repeaters` 列表显示配置的模式，拓扑卡片用 F 表示 FM、C 表示 C4FM。
 
 可在 `config/events.json` 中维护中继大事记。文件是 JSON 数组，每条包含 `date`（`YYYY-MM-DD`）和 `description`（中文事件说明）。`/repeaters` 会自动按日期从新到旧显示。缺少该文件或数组为空时，页面隐藏大事记。修改后重启后端生效。Docker 部署时将文件放在宿主机的 `config/` 目录。

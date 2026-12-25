@@ -4,7 +4,7 @@ import { isFaviconTransmission } from '../src/composables/use-transmission-favic
 import { mapRepeaterMarkers } from '../src/services/map-county-status'
 import { MAP_MAX_ZOOM, mapViewBox, panMapViewport, zoomMapViewport, zoomMapViewportTowardCenter } from '../src/services/map-viewport'
 import { ReconnectingWebSocket } from '../src/services/reconnecting-websocket'
-import { repeaterSummaryDots } from '../src/services/status-presentation'
+import { repeaterSummaryGroups } from '../src/services/status-presentation'
 import { markSnapshotOffline } from '../src/services/status-stream'
 import { buildTopologyEdges, createTopologySignature } from '../src/services/topology-graph'
 
@@ -145,30 +145,34 @@ describe('reconnecting WebSocket', () => {
 })
 
 describe('status models', () => {
-  it('shows the configured repeaters in summary order with their current status', () => {
-    const dots = repeaterSummaryDots({
-      1801: { NAME: ' br5Af ', ONLINE: true, TX_SOURCE: 'remote', TYPE: 'REPEATER' },
-      1802: { NAME: 'BR5AO', ONLINE: true, TX_SOURCE: 'system', TYPE: 'REPEATER' },
-      1803: { NAME: 'BR5AR', ONLINE: false, TX_SOURCE: 'local', TYPE: 'REPEATER' },
-      1900: { NAME: 'BR5AI', ONLINE: false, TYPE: 'HUB' },
-      1901: { NAME: 'br5ai', ONLINE: true, TYPE: 'REPEATER' },
-      1902: { NAME: 'BR5BB', ONLINE: true, TX_SOURCE: 'local', TYPE: 'REPEATER' },
-      1903: { NAME: 'BR5AD', ONLINE: true, TYPE: 'REPEATER' },
+  it('groups status dots by configured hub and file order regardless of live links', () => {
+    const groups = repeaterSummaryGroups({
+      1900: { CONFIG_ORDER: 0, LINK: ['1600', '1800', '1903', '1901'], TYPE: 'HUB' },
+      1901: { CONFIG_ORDER: 1, NAME: 'br5ai', ONLINE: true, TYPE: 'REPEATER' },
+      1903: { CONFIG_ORDER: 2, NAME: 'BR5AD', ONLINE: true, TYPE: 'REPEATER' },
+      1600: { CONFIG_ORDER: 3, LINK: ['1601'], TYPE: 'HUB' },
+      1601: { CONFIG_ORDER: 4, NAME: 'BR5BB', ONLINE: true, TX_SOURCE: 'local', TYPE: 'REPEATER' },
+      1800: { CONFIG_ORDER: 5, LINK: ['1801', '1802', '1803'], CONNS: { 1601: { CSTATE: 'ESTABLISHED' } }, TYPE: 'HUB' },
+      1801: { CONFIG_ORDER: 6, NAME: ' br5Af ', ONLINE: true, TX_SOURCE: 'remote', TYPE: 'REPEATER' },
+      1802: { CONFIG_ORDER: 7, NAME: 'BR5AO', ONLINE: true, TX_SOURCE: 'system', TYPE: 'REPEATER' },
+      1803: { CONFIG_ORDER: 8, NAME: 'BR5AR', ONLINE: false, TX_SOURCE: 'local', TYPE: 'REPEATER' },
     })
 
-    expect(dots.map(({ callsign, state }) => [callsign, state])).toEqual([
-      ['BR5AI', 'online'],
-      ['BR5BB', 'local'],
-      ['BR5AD', 'online'],
-      ['BR5AF', 'remote'],
-      ['BR5AO', 'system'],
-      ['BR5AR', 'offline'],
+    expect(groups.map(group => group.dots.map(({ callsign, state }) => [callsign, state]))).toEqual([
+      [['BR5AI', 'online'], ['BR5AD', 'online']],
+      [['BR5BB', 'local']],
+      [['BR5AF', 'remote'], ['BR5AO', 'system'], ['BR5AR', 'offline']],
     ])
   })
 
-  it('omits summary dots for repeaters outside the public snapshot', () => {
-    const dots = repeaterSummaryDots({ 1903: { NAME: 'BR5AD', ONLINE: false, TYPE: 'REPEATER' } })
-    expect(dots.map(dot => dot.label)).toEqual(['BR5AD · 离线'])
+  it('omits empty hubs, shows shared repeaters once and keeps unlinked repeaters visible', () => {
+    const groups = repeaterSummaryGroups({
+      1600: { LINK: ['1601'], TYPE: 'HUB' },
+      1601: { NAME: 'BR5BB', ONLINE: true, TYPE: 'REPEATER' },
+      1900: { LINK: ['1601', '1901'], TYPE: 'HUB' },
+      1903: { NAME: 'BR5AD', ONLINE: false, TYPE: 'REPEATER' },
+    })
+    expect(groups.map(group => group.dots.map(dot => dot.label))).toEqual([['BR5BB · 在线'], ['BR5AD · 离线']])
   })
 
   it('keeps static metadata and clears live fields after expiry', () => {

@@ -1,6 +1,6 @@
 import type { RepeaterEvent, RepeaterList, RepeaterProperty } from '../repeaters.js'
 import type { NodeDefinitions } from './definitions.js'
-import { normalizeRepeaterName, REPEATER_CALLSIGNS, REPEATER_PAGE_TITLE, repeaterEventSchema } from '../repeaters.js'
+import { nodesInConfigOrder, REPEATER_PAGE_TITLE, repeaterEventSchema } from '../repeaters.js'
 
 export interface RepeaterInfo {
   name: string
@@ -10,21 +10,14 @@ export interface RepeaterInfo {
   modes: string[]
 }
 
-const REPEATER_ORDER = new Map<string, number>(REPEATER_CALLSIGNS.map((callsign, index) => [callsign, index]))
-
 export function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
-  return Object.entries(definitions)
+  return nodesInConfigOrder(definitions)
     .filter(([, definition]) => definition.TYPE === 'REPEATER')
     .map(([nodeId, definition]) => ({
       name: definition.NAME?.trim() || `节点 ${nodeId}`,
       ...parseRepeaterFrequency(definition.FREQ),
       modes: definition.MODE ?? [],
     }))
-    .sort((left, right) => {
-      const leftRank = REPEATER_ORDER.get(normalizeRepeaterName(left.name)) ?? REPEATER_ORDER.size
-      const rightRank = REPEATER_ORDER.get(normalizeRepeaterName(right.name)) ?? REPEATER_ORDER.size
-      return leftRank - rightRank
-    })
 }
 
 export function renderRepeaterListData(repeaters: RepeaterInfo[]): string {

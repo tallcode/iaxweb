@@ -9,7 +9,7 @@ import { useMobileLayout } from './composables/use-mobile-layout'
 import { useTransmissionFavicon } from './composables/use-transmission-favicon'
 import { authorizeAudio } from './services/audio-authorization'
 import { audioPlayerKey, AudioStreamPlayer } from './services/audio-player'
-import { repeaterStateLabels, repeaterSummaryDots } from './services/status-presentation'
+import { repeaterStateLabels, repeaterSummaryGroups } from './services/status-presentation'
 import { useStatusStore } from './stores/status-store'
 
 const statusStore = useStatusStore()
@@ -21,7 +21,7 @@ const isRepeatersPage = computed(() => route.name === 'repeaters')
 const hasDocumentScroll = computed(() => isStatsPage.value || isRepeatersPage.value)
 const initialSpots = document.querySelector('meta[name="ai-spots"][content="enabled"]') !== null
 const showSpotPanel = computed(() => !hasDocumentScroll.value && (hasInitialSnapshot.value ? aiSpotEnabled.value : initialSpots))
-const headerRepeaters = computed(() => repeaterSummaryDots(statusSnapshot.value))
+const headerGroups = computed(() => repeaterSummaryGroups(statusSnapshot.value))
 const audioPlayer = new AudioStreamPlayer(authorizeAudio)
 
 provide(audioPlayerKey, audioPlayer)
@@ -56,9 +56,11 @@ function syncViewportHeight(): void {
     <SiteHeader>
       <template #summary>
         <div class="header-start">
-          <div v-if="hasInitialSnapshot" class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
-            <span v-for="{ callsign, state, label } in headerRepeaters" :key="callsign" class="dot" :class="state" :title="label">
-              <span class="sr-only">{{ label }}</span>
+          <div v-if="hasInitialSnapshot && headerGroups.length" class="header-summary" role="group" aria-label="节点状态" aria-live="polite">
+            <span v-for="group in headerGroups" :key="group.id" class="summary-group" role="group" :aria-label="group.name">
+              <span v-for="{ id, state, label } in group.dots" :key="id" class="dot" :class="state" :title="label">
+                <span class="sr-only">{{ label }}</span>
+              </span>
             </span>
           </div>
           <NoticeButton v-if="notices.length" :notices="notices" />

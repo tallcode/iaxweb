@@ -3,6 +3,7 @@ import type { NodeConfig, NodeDefinitions, NodeStatus, StatusSnapshot } from '..
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { publicStatusSnapshotSchema } from '@iaxweb/contracts'
+import { parseNodeDefinitionsConfig } from '@iaxweb/contracts/node'
 
 import {
   buildSnapshot,
@@ -146,6 +147,18 @@ test('builds a sorted snapshot and applies name overrides', () => {
   assert.deepEqual(Object.keys(snapshot), ['1900', '1901'])
   assert.equal(snapshot['1900']?.DESC, '浙江省业余无线电协会链路HUB')
   assert.equal(snapshot['1901']?.DESC, 'Original')
+})
+
+test('preserves file order in public metadata even with integer keys and nested objects', () => {
+  const nodes = parseNodeDefinitionsConfig(`{
+    "1900": { "TYPE": "HUB", "NAME": "浙江{HUB}", "LINK": ["1600", "1901"] },
+    "1901": { "TYPE": "REPEATER", "LOCATION": { "lat": 30, "lon": 120 } },
+    "1600": { "TYPE": "HUB" }
+  }`)
+  const ids = new Set(Object.keys(nodes))
+  const snapshot = buildSnapshot(ids, new Map(), {}, nodes)
+  const visible = publicStatusSnapshotSchema.parse(publicStatusSnapshot(snapshot, ids))
+  assert.deepEqual(['1900', '1901', '1600'].map(id => visible[id]?.CONFIG_ORDER), [0, 1, 2])
 })
 
 test('validates static node definitions', () => {

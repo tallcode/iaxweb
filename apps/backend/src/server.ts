@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { parseNodeDefinitionsConfig } from '@iaxweb/contracts/node'
 import { config as loadEnv } from 'dotenv'
-import { parseNodeDefinitions } from './allmon3/index.js'
 import { createApplication } from './application.js'
 import { loadAiConfig, loadConfig } from './config.js'
 
@@ -12,9 +12,7 @@ loadEnv({ path: resolve(repositoryRoot, '.env'), quiet: true })
 
 const config = loadConfig()
 const aiConfig = loadAiConfig()
-const nodeDefinitions = parseNodeDefinitions(JSON.parse(
-  readFileSync(resolve(repositoryRoot, 'config/nodes.json'), 'utf8'),
-) as unknown)
+const nodeDefinitions = parseNodeDefinitionsConfig(readFileSync(resolve(repositoryRoot, 'config/nodes.json'), 'utf8'))
 const { app, start, shutdown } = createApplication({ config, aiConfig, nodeDefinitions, repositoryRoot })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

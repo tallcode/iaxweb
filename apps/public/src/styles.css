@@ -61,10 +61,20 @@ body {
   min-width: 0;
 }
 
-.header-summary {
+.header-summary,
+.summary-group {
   display: flex;
+  flex: none;
   align-items: center;
   gap: calc(var(--status-dot-size) / 2);
+}
+
+.summary-group + .summary-group::before {
+  content: '';
+  width: 1px;
+  height: calc(var(--status-dot-size) * 1.2);
+  margin-inline: calc(var(--status-dot-size) / 4);
+  background: #536376;
 }
 
 .header-legend {
@@ -172,7 +182,7 @@ body {
   }
 
   @media (max-width: 26rem) {
-    .map-header:has(.notice-trigger) {
+    .map-header:has(.header-summary, .notice-trigger) {
       grid-template-columns: auto minmax(0, 1fr);
       column-gap: 0.2rem;
     }

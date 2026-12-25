@@ -4,6 +4,7 @@ import { nodeLocationSchema } from '../schemas.js'
 export interface NodeDefinition {
   AI?: boolean
   AUDIO?: boolean
+  CONFIG_ORDER?: number
   FREQ?: string
   GB?: string
   LINK?: string[]
@@ -14,6 +15,23 @@ export interface NodeDefinition {
 }
 
 export type NodeDefinitions = Record<string, NodeDefinition>
+
+export function parseNodeDefinitionsConfig(contents: string): NodeDefinitions {
+  const definitions = parseNodeDefinitions(JSON.parse(contents))
+  // JS enumerates integer keys numerically. Read just the top-level keys in
+  // source order, consuming quoted strings whole so embedded braces are inert.
+  let depth = 0
+  let order = 0
+  for (const [token] of contents.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)) {
+    if (token === '{')
+      depth++
+    else if (token === '}')
+      depth--
+    else if (depth === 1)
+      definitions[JSON.parse(token) as string]!.CONFIG_ORDER = order++
+  }
+  return definitions
+}
 
 export function parseNodeDefinitions(value: unknown): NodeDefinitions {
   if (!isRecord(value))

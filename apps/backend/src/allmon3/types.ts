@@ -10,6 +10,7 @@ export type { NodeDefinition, NodeDefinitions } from '@iaxweb/contracts/node'
 
 export interface NodeStatusFields {
   AUDIO: boolean
+  CONFIG_ORDER: PublicNodeStatus['CONFIG_ORDER']
   CONNKEYED: boolean
   CONNKEYEDNODE: boolean | number | string
   CONNS: Record<string, Record<string, JsonValue>>

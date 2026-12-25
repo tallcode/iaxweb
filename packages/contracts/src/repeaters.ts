@@ -17,6 +17,11 @@ export function normalizeRepeaterName(name: string | undefined): string {
   return name?.trim().toUpperCase() ?? ''
 }
 
+export function nodesInConfigOrder<T extends { CONFIG_ORDER?: number | undefined }>(nodes: Record<string, T>) {
+  return Object.entries(nodes).sort(([, a], [, b]) =>
+    (a.CONFIG_ORDER ?? Number.MAX_SAFE_INTEGER) - (b.CONFIG_ORDER ?? Number.MAX_SAFE_INTEGER))
+}
+
 const propertyBase = z.object({ '@type': z.literal('PropertyValue'), 'name': z.string() })
 const repeaterPropertySchema = z.union([
   propertyBase.extend({ propertyID: z.enum(['frequency', 'offset', 'tone']), value: z.string() }),

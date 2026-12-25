@@ -133,6 +133,7 @@ const publicNodeStatusSchema = z.object({
   AI: z.boolean().optional(),
   AI_SPOT: z.boolean().optional(),
   AUDIO: z.boolean().optional(),
+  CONFIG_ORDER: z.number().int().nonnegative().optional(),
   CONNS: z.record(z.string(), publicConnectionStatusSchema).optional(),
   DESC: z.string().optional(),
   FREQ: z.string().optional(),

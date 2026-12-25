@@ -1,13 +1,13 @@
 import type { RepeaterEvent } from '@iaxweb/contracts'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { listRepeaters, parseNodeDefinitions, parseRepeaterEventsConfig, renderRepeaterPageData } from '@iaxweb/contracts/node'
+import { listRepeaters, parseNodeDefinitionsConfig, parseRepeaterEventsConfig, renderRepeaterPageData } from '@iaxweb/contracts/node'
 import { loadEnv } from 'vite'
 
 export function loadDevRepeaterData(warn: (message: string) => void, mode: string): string {
   const eventsFile = new URL('../../../config/events.json', import.meta.url)
   const nodesFile = new URL('../../../config/nodes.json', import.meta.url)
-  const definitions = existsSync(nodesFile) ? parseNodeDefinitions(JSON.parse(readFileSync(nodesFile, 'utf8'))) : {}
+  const definitions = existsSync(nodesFile) ? parseNodeDefinitionsConfig(readFileSync(nodesFile, 'utf8')) : {}
   let events: RepeaterEvent[] = []
   try {
     if (existsSync(eventsFile))

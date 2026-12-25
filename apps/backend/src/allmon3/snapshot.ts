@@ -19,7 +19,8 @@ export function buildSnapshot(
       ...defaultNodeStatus(node, definition),
       ...detail,
       ...definitionFields(definition),
-      // Node coordinates and repeater modes come from the local configuration.
+      // Display order, coordinates and repeater modes come from the local configuration.
+      CONFIG_ORDER: definition?.CONFIG_ORDER,
       LOCATION: definition?.LOCATION,
       MODE: definition?.TYPE === 'REPEATER' ? definition.MODE : undefined,
       ...(overrides[node] ? { DESC: overrides[node] } : {}),
@@ -71,6 +72,8 @@ function publicNodeStatus(status: NodeStatus, publicNodeIds: ReadonlySet<string>
     publicStatus.AI_SPOT = spotPublishingEnabled
   if (status.AUDIO !== undefined)
     publicStatus.AUDIO = status.AUDIO
+  if (status.CONFIG_ORDER !== undefined)
+    publicStatus.CONFIG_ORDER = status.CONFIG_ORDER
   if (status.CONNS !== undefined)
     publicStatus.CONNS = publicConnections(status.CONNS, publicNodeIds)
   if (status.DESC !== undefined)
