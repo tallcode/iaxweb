@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicNodeStatus, TransmitSource } from '@iaxweb/contracts'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { audioPlayerKey } from '../services/audio-player'
 import { startSpectrum } from './spectrum-meter'
 
@@ -8,11 +8,13 @@ const props = defineProps<{
   isMobile: boolean
   node: PublicNodeStatus
   nodeId: string
+  touchExpanded: boolean
 }>()
 
 const emit = defineEmits<{
-  layoutChange: []
   toggleAudio: []
+  preview: []
+  layoutChange: []
   register: [nodeId: string, element: HTMLElement | null]
 }>()
 
@@ -21,12 +23,13 @@ const spectrumElement = ref<HTMLElement | null>(null)
 const audioPlayer = inject(audioPlayerKey)!
 const isPlaying = computed(() => audioPlayer.playingNodeId === props.nodeId)
 const connecting = computed(() => isPlaying.value && audioPlayer.isConnecting)
-let collapseTimer: ReturnType<typeof setTimeout> | undefined
 let pointerDownAt = 0
+let startX = 0
+let startY = 0
 let activePointerId: number | undefined
 
-const TAP_MAXIMUM_MS = 250
-const TAP_VISIBLE_MINIMUM_MS = 2_000
+const MOVE_TOLERANCE = 10
+const TAP_MAXIMUM_MS = 400
 const MODE_BADGES = [{ mode: 'FM', label: 'F' }, { mode: 'C4FM', label: 'C' }]
 
 const isHub = computed(() => props.node.TYPE === 'HUB')
@@ -39,10 +42,17 @@ const listenerSummary = computed(() => {
   const count = Number.isInteger(listeners) && listeners >= 0 ? listeners : 0
   return `${count} 人收听中`
 })
-const isExpanded = ref(false)
-const displayName = computed(() => props.isMobile && !isExpanded.value
-  ? props.node.NAME || props.nodeId
-  : props.node.DESC || props.node.NAME || props.nodeId)
+const hovered = ref(false)
+const focused = ref(false)
+const wantsCompact = computed(() => isHub.value
+  ? props.isMobile && !props.touchExpanded
+  : !props.touchExpanded && !hovered.value && !focused.value)
+const compact = ref(wantsCompact.value)
+const showDetails = computed(() => !compact.value && (!isHub.value || props.isMobile))
+const shortName = computed(() => props.node.NAME || props.nodeId)
+const displayName = computed(() => compact.value
+  ? shortName.value
+  : props.node.DESC || shortName.value)
 const repeaterModes = computed(() => {
   if (props.node.TYPE !== 'REPEATER' || !props.node.MODE)
     return []
@@ -55,15 +65,7 @@ const cardClasses = computed(() => [
   isOnline.value ? 'online' : 'offline',
   transmitSource.value ? `tx-${transmitSource.value}` : '',
   hasAudio.value ? 'has-audio' : '',
-  isExpanded.value ? 'mobile-expanded' : '',
 ])
-const ariaLabel = computed(() => [
-  `${props.nodeId} ${displayName.value}`,
-  ...(isHub.value ? ['HUB'] : repeaterModes.value.map(({ mode }) => mode)),
-  connecting.value ? '连接中…' : showListenerCount.value ? listenerSummary.value : isOnline.value ? '在线' : '离线',
-  ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
-].join('，'))
-
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   day: '2-digit',
   hour: '2-digit',
@@ -71,12 +73,42 @@ const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit',
   second: '2-digit',
 })
+const lastTx = computed(() => props.node.LAST_TX_AT ? timeFormatter.format(new Date(props.node.LAST_TX_AT)) : null)
+const showLastTx = computed(() => !isHub.value && (!props.isMobile || (showDetails.value && !transmitSource.value)))
+const ariaLabel = computed(() => [
+  `${props.nodeId} ${displayName.value}`,
+  ...(isHub.value ? ['HUB'] : repeaterModes.value.map(({ mode }) => mode)),
+  connecting.value ? '连接中…' : showListenerCount.value ? listenerSummary.value : isOnline.value ? '在线' : '离线',
+  ...(transmitSource.value ? [transmitLabel(transmitSource.value)] : []),
+  ...(showLastTx.value ? [lastTx.value ? `上次发射 ${lastTx.value}` : '暂无发射记录'] : []),
+].join('，'))
 
 onMounted(() => emit('register', props.nodeId, cardElement.value))
-onBeforeUnmount(() => {
-  clearCollapseTimer()
-  emit('register', props.nodeId, null)
+// On a tap switch, both cards wait for the outgoing details to fade so
+// shrinking and growing share the same layout animation.
+watch(wantsCompact, async (next, _, onCleanup) => {
+  const card = cardElement.value
+  if (card && (next || props.touchExpanded)) {
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+    await nextTick()
+    if (cancelled)
+      return
+    const outgoing = next ? card : card.parentElement?.querySelector('.node[data-fading]')
+    if (outgoing?.getAnimations && !outgoing.hasAttribute('data-resizing')) {
+      const fades = outgoing.getAnimations({ subtree: true })
+        .filter(animation => 'transitionProperty' in animation && animation.transitionProperty === 'opacity')
+      await Promise.allSettled(fades.map(animation => animation.finished))
+    }
+    if (cancelled)
+      return
+  }
+  compact.value = next
 })
+watch([compact, showDetails, displayName, hasAudio], () => emit('layoutChange'), { flush: 'post' })
+onBeforeUnmount(() => emit('register', props.nodeId, null))
 
 watchEffect((onCleanup) => {
   const element = spectrumElement.value
@@ -92,62 +124,53 @@ watchEffect((onCleanup) => {
   })
 }, { flush: 'post' })
 
-function expandForTouch(event: PointerEvent): void {
-  if (!props.isMobile || event.pointerType === 'mouse' || (event.target as HTMLElement).closest('button'))
+function leaveCard(): void {
+  if (!hovered.value)
+    return
+  // Resizing and moving the card can send a transient pointerleave in the
+  // same frame. Check the hit area after the layout has settled.
+  requestAnimationFrame(() => {
+    if (!cardElement.value?.matches(':hover'))
+      hovered.value = false
+  })
+}
+
+function preventTouchMenu(event: TouchEvent): void {
+  // Pointer events drive the card. Keep native taps on the audio control.
+  if (event.cancelable && event.touches.length === 1 && !(event.target as Element).closest('.audio-toggle'))
+    event.preventDefault()
+}
+
+function startTouch(event: PointerEvent): void {
+  if (!event.isPrimary || event.button !== 0 || (!props.isMobile && event.pointerType === 'mouse'))
+    return
+  if (isHub.value && (!props.isMobile || (event.target as Element).closest('.audio-toggle')))
     return
 
-  clearCollapseTimer()
-  if (!isExpanded.value) {
-    setExpanded(true)
-  }
-  pointerDownAt = performance.now()
   activePointerId = event.pointerId
-  const element = event.currentTarget as HTMLElement
-  element.setPointerCapture?.(event.pointerId)
+  pointerDownAt = event.timeStamp
+  startX = event.clientX
+  startY = event.clientY
+  cardElement.value?.setPointerCapture?.(event.pointerId)
 }
 
-function deferCollapse(event: PointerEvent): void {
-  if (!props.isMobile || !isExpanded.value || activePointerId !== event.pointerId)
-    return
-  const element = event.currentTarget as HTMLElement
-  if (element.hasPointerCapture?.(event.pointerId))
-    element.releasePointerCapture(event.pointerId)
-
-  activePointerId = undefined
-  const pressedFor = performance.now() - pointerDownAt
-  if (pressedFor > TAP_MAXIMUM_MS) {
-    setExpanded(false)
-    return
-  }
-
-  // A tap gets a brief, readable preview; a held touch closes at release.
-  collapseTimer = setTimeout(collapse, TAP_VISIBLE_MINIMUM_MS - pressedFor)
+function moveTouch(event: PointerEvent): void {
+  if (activePointerId === event.pointerId && Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_TOLERANCE)
+    cancelTouch(event)
 }
 
-function clearCollapseTimer(): void {
-  if (collapseTimer)
-    clearTimeout(collapseTimer)
-  collapseTimer = undefined
-}
-
-function collapse(): void {
-  setExpanded(false)
-  collapseTimer = undefined
-}
-
-function setExpanded(value: boolean): void {
-  if (isExpanded.value === value)
-    return
-  isExpanded.value = value
-  void nextTick(() => emit('layoutChange'))
-}
-
-function cancelTouch(event: PointerEvent): void {
+function endTouch(event: PointerEvent): void {
+  moveTouch(event)
   if (activePointerId !== event.pointerId)
     return
   activePointerId = undefined
-  clearCollapseTimer()
-  collapse()
+  if (event.timeStamp - pointerDownAt <= TAP_MAXIMUM_MS)
+    emit('preview')
+}
+
+function cancelTouch(event: PointerEvent): void {
+  if (activePointerId === event.pointerId)
+    activePointerId = undefined
 }
 
 function transmitLabel(value: TransmitSource): string {
@@ -162,49 +185,59 @@ function transmitLabel(value: TransmitSource): string {
 </script>
 
 <template>
-  <article
+  <component
+    :is="isHub ? 'article' : 'button'"
     ref="cardElement"
+    :type="isHub ? undefined : 'button'"
     :class="cardClasses"
-    :aria-expanded="isMobile ? isExpanded : undefined"
+    :data-hub="isHub ? '' : undefined"
+    :data-compact="compact ? '' : undefined"
+    :data-fading="wantsCompact && !compact ? '' : undefined"
+    :data-expanded="showDetails ? '' : undefined"
     :aria-label="ariaLabel"
+    :aria-expanded="!isHub || isMobile ? showDetails : undefined"
+    @pointerenter="hovered = !isHub && !isMobile && $event.pointerType === 'mouse'"
+    @pointerleave="leaveCard"
     @pointercancel="cancelTouch"
-    @pointerdown="expandForTouch"
-    @pointerup="deferCollapse"
-    @contextmenu.prevent
+    @lostpointercapture="cancelTouch"
+    @touchstart="preventTouchMenu"
+    @pointerdown="startTouch"
+    @pointermove="moveTouch"
+    @pointerup="endTouch"
+    @focus="focused = !isHub && ($event.target as HTMLElement).matches(':focus-visible')"
+    @blur="focused = false"
+    @keydown.esc="focused = hovered = false"
+    @click="!isHub && $event.detail === 0 && (focused = true)"
   >
-    <p class="node-name">
+    <span class="node-name">
+      <span v-if="displayName !== shortName" class="node-name-text node-short-name" aria-hidden="true">{{ shortName }}</span>
       <span class="node-name-text">{{ displayName }}</span>
       <span v-if="repeaterModes.length" class="node-modes" aria-hidden="true">
         <span v-for="{ mode, label } in repeaterModes" :key="mode" class="node-mode" :data-mode="mode" :title="`此中继支持 ${mode} 模式`">
           <span class="node-mode-letter">{{ label }}</span>
         </span>
       </span>
-    </p>
-    <div class="node-footer">
-      <div class="node-details">
-        <div class="node-meta">
-          <span v-if="isHub" class="node-kind">
-            <span class="node-kind-letter">HUB</span>
-          </span>
-          <span v-else class="node-frequency">{{ node.FREQ || '频率未配置' }}</span>
-        </div>
-        <div class="node-status">
+    </span>
+    <span class="node-footer" :aria-hidden="!isHub && isMobile && !showDetails">
+      <span class="node-details">
+        <span v-if="!isHub" class="node-meta">
+          <span class="node-frequency">{{ node.FREQ || '频率未配置' }}</span>
+        </span>
+        <span class="node-status">
           <span class="node-state">
             <span v-if="connecting" class="online-label">连接中…</span>
             <span v-else-if="showListenerCount" class="online-label listener-count">{{ listenerSummary }}</span>
             <span v-else-if="transmitSource" class="tx-label">{{ transmitLabel(transmitSource) }}</span>
-            <span v-else class="online-label">
-              <i class="dot" :class="isOnline ? 'online' : 'offline'" />
-              <span>{{ isOnline ? '在线' : '离线' }}</span>
-            </span>
+            <span v-else class="online-label">{{ isOnline ? '在线' : '离线' }}</span>
           </span>
-          <time v-if="!isHub && !transmitSource" :datetime="node.LAST_TX_AT || ''">
-            {{ node.LAST_TX_AT ? `上次 ${timeFormatter.format(new Date(node.LAST_TX_AT))}` : '暂无发射记录' }}
-          </time>
-        </div>
-      </div>
-      <div v-if="hasAudio" class="node-audio" :class="{ 'is-playing': isPlaying }">
-        <div v-if="!isMobile" ref="spectrumElement" class="spectrum" aria-hidden="true" />
+          <template v-if="showLastTx">
+            <time v-if="lastTx" :datetime="node.LAST_TX_AT || undefined"><span class="node-time-prefix">上次 </span>{{ lastTx }}</time>
+            <span v-else>暂无发射记录</span>
+          </template>
+        </span>
+      </span>
+      <span v-if="hasAudio" class="node-audio" :class="{ 'is-playing': isPlaying }">
+        <span v-if="!compact" ref="spectrumElement" class="spectrum" aria-hidden="true" />
         <button
           class="audio-toggle"
           type="button"
@@ -217,9 +250,9 @@ function transmitLabel(value: TransmitSource): string {
             <path v-else d="M5.25 3L13.5 8 5.25 13Z" />
           </svg>
         </button>
-      </div>
-    </div>
-  </article>
+      </span>
+    </span>
+  </component>
 </template>
 
 <style src="./NodeCard.css"></style>

@@ -1,7 +1,5 @@
 import type { TopologyEdge } from './topology-graph'
-import type { NodeMotionState } from './topology-simulation'
-
-type Point = Pick<NodeMotionState, 'x' | 'y'>
+import type { Point } from './topology-simulation'
 
 export class TopologyCanvas {
   private readonly context: CanvasRenderingContext2D

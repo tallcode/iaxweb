@@ -1,54 +1,75 @@
 import type { TopologyEdge } from './topology-graph'
-import type { NodeMotionState } from './topology-simulation'
+import type { NodeSize, Point } from './topology-simulation'
 import { TopologyCanvas } from './topology-canvas'
-import { solveTopologyLayout } from './topology-simulation'
+import { expandLinks, hubPeers, solveTopologyLayout } from './topology-simulation'
 
-const INITIAL_ANIMATION_MS = 2_000
-const RELAYOUT_ANIMATION_MS = 1_000
+const INITIAL_LAYOUT_MS = 700
+const LAYOUT_UPDATE_MS = 300
+
+interface CardFrame extends Point {
+  width?: number
+  height?: number
+  compact?: number
+  audio?: Point
+}
 
 export class TopologyLayout {
   private disposed = false
+  private hasLaidOutNodes = false
   private animationFrame = 0
   private readonly renderer: TopologyCanvas
-  private readonly nodeElements: Map<string, HTMLElement>
   private edges: TopologyEdge[] = []
-  private readonly motionStates = new Map<string, NodeMotionState>()
-  private readonly reduceMotion: boolean
-  private readonly isMobile: () => boolean
+  private readonly positions = new Map<string, CardFrame>()
+  private nodeIds: readonly string[] = []
+  private owners = new Map<string, string>()
+  private sizes = new Map<string, NodeSize>()
   private signature = ''
-  private hasStartedLayout = false
-  private readonly topology: HTMLElement
 
   constructor(
-    topology: HTMLElement,
+    private readonly topology: HTMLElement,
     canvas: HTMLCanvasElement,
-    nodeElements: Map<string, HTMLElement>,
-    reduceMotion: boolean,
-    isMobile: () => boolean,
+    private readonly nodeElements: Map<string, HTMLElement>,
+    private readonly reduceMotion: boolean,
+    private readonly isMobile: () => boolean,
   ) {
-    this.topology = topology
     this.renderer = new TopologyCanvas(canvas, reduceMotion)
-    this.nodeElements = nodeElements
-    this.reduceMotion = reduceMotion
-    this.isMobile = isMobile
+  }
+
+  private get bounds() {
+    return { width: this.topology.clientWidth, height: this.topology.clientHeight, isMobile: this.isMobile() }
   }
 
   ensureNode(nodeId: string, index: number, total: number): void {
-    if (this.disposed)
+    if (this.disposed || this.positions.has(nodeId))
       return
-    if (!this.motionStates.has(nodeId))
-      this.motionStates.set(nodeId, this.initialMotionState(index, total))
+    const { width, height } = this.bounds
+    const angle = index / total * Math.PI * 2
+    const radius = Math.min(width, height) * 0.12
+    this.positions.set(nodeId, {
+      x: width / 2 + Math.cos(angle) * radius,
+      y: height / 2 + Math.sin(angle) * radius,
+    })
   }
 
   removeNode(nodeId: string): void {
-    this.motionStates.delete(nodeId)
+    this.positions.delete(nodeId)
+    this.sizes.delete(nodeId)
   }
 
-  updateGraph(edges: TopologyEdge[], signature: string): void {
+  updateGraph(edges: TopologyEdge[], signature: string, nodeIds: readonly string[] = [...this.nodeElements.keys()]): void {
     if (this.disposed)
       return
     this.edges = edges
-    if (signature !== this.signature) {
+    const orderChanged = nodeIds.length !== this.nodeIds.length
+      || nodeIds.some((id, index) => id !== this.nodeIds[index] || !this.positions.has(id))
+    if (orderChanged) {
+      this.nodeIds = nodeIds
+      nodeIds.forEach((id, index) => this.ensureNode(id, index, nodeIds.length))
+    }
+    const links = hubPeers(edges, this.sizes)
+    const ownerChanged = links.size !== this.owners.size
+      || [...links].some(([id, hub]) => this.owners.get(id) !== hub)
+    if (orderChanged || signature !== this.signature || ownerChanged) {
       this.signature = signature
       this.startLayout()
       return
@@ -58,67 +79,109 @@ export class TopologyLayout {
   }
 
   relayout(): void {
-    this.startLayout()
+    if (!this.disposed)
+      this.startLayout()
   }
 
   dispose(): void {
     this.disposed = true
     cancelAnimationFrame(this.animationFrame)
-    this.animationFrame = 0
-    this.edges = []
-    this.motionStates.clear()
+    this.positions.clear()
     this.nodeElements.clear()
     this.renderer.clear()
   }
 
-  private initialMotionState(index: number, total: number): NodeMotionState {
-    const width = this.topology.clientWidth || 800
-    const height = this.topology.clientHeight || 600
-    const angle = total > 1 ? index / total * Math.PI * 2 : 0
-    const radiusRatio = this.isMobile() ? 0.22 : 0.3
-    const radius = Math.min(width, height) * radiusRatio
-    return {
-      vx: 0,
-      vy: 0,
-      x: width / 2 + Math.cos(angle) * radius,
-      y: height / 2 + Math.sin(angle) * radius,
-    }
-  }
-
   private startLayout(): void {
-    if (this.disposed)
-      return
     cancelAnimationFrame(this.animationFrame)
     this.animationFrame = 0
-    const duration = this.hasStartedLayout ? RELAYOUT_ANIMATION_MS : INITIAL_ANIMATION_MS
-    this.hasStartedLayout = true
-    const initialStates = cloneMotionStates(this.motionStates)
-    // Measure once for the synchronous layout pass.
-    const nodeSizes = new Map([...this.nodeElements].map(([id, element]) => [id, {
-      width: element.offsetWidth,
-      height: element.offsetHeight,
-    }]))
-    // Solve the stable target up front, then animate toward it.
-    const targetStates = solveTopologyLayout(initialStates, this.edges, {
-      width: this.topology.clientWidth,
-      height: this.topology.clientHeight,
-      isMobile: this.isMobile(),
-      nodeSizes,
-    })
 
+    // Measure the destination once, even if a previous transition was interrupted.
+    // Clear the temporary sizes and render the first frame before the next paint.
+    for (const element of this.nodeElements.values())
+      clearFrameSize(element)
+    const expanded = new Map<string, NodeSize>()
+    const bounds = this.bounds
+    const buttons = new Map<string, Point>()
+    const compactNodes = new Set<string>()
+    // Vue keeps existing cards mounted when the configuration is reordered.
+    // Measure in configuration order, independent of registration order.
+    const previousSizes = this.sizes
+    this.sizes = new Map()
+    for (const id of this.nodeIds) {
+      const element = this.nodeElements.get(id)
+      if (!element)
+        continue
+      const { width, height, left, top } = element.getBoundingClientRect()
+      const size = { width, height, hub: element.hasAttribute('data-hub') }
+      if (element.hasAttribute('data-compact'))
+        compactNodes.add(id)
+      const button = size.hub && element.querySelector('.audio-toggle')?.getBoundingClientRect()
+      if (button) {
+        // Follow the button centre relative to its card, independent of grid/flex layout.
+        buttons.set(id, {
+          x: button.left - left + (button.width - width) / 2,
+          y: button.top - top + (button.height - height) / 2,
+        })
+      }
+      const base = previousSizes.get(id)
+      if (element.hasAttribute('data-expanded') && base) {
+        expanded.set(id, size)
+        this.sizes.set(id, base)
+      }
+      else {
+        this.sizes.set(id, size)
+      }
+    }
+    this.owners = hubPeers(this.edges, this.sizes)
+    const resting = solveTopologyLayout(this.sizes, this.owners, bounds)
+    // Resolve collisions at the final size so a neighbour cannot switch axes
+    // halfway through a transition. Both cards and edges use the same frames.
+    const target = expandLinks(resting, this.sizes, expanded, this.owners, bounds)
+    const initial = new Map(this.positions)
+    const duration = this.hasLaidOutNodes ? LAYOUT_UPDATE_MS : INITIAL_LAYOUT_MS
+    // The page can render an empty graph before the first status snapshot.
+    if (target.size && initial.size)
+      this.hasLaidOutNodes = true
     const startedAt = performance.now()
     const animate = (timestamp: number): void => {
-      const progress = Math.min(1, Math.max(0, (timestamp - startedAt) / duration))
+      const progress = this.reduceMotion || !target.size ? 1 : Math.min(1, Math.max(0, (timestamp - startedAt) / duration))
       const eased = 1 - (1 - progress) ** 3
-      for (const [nodeId, target] of targetStates) {
-        const initial = initialStates.get(nodeId) ?? target
-        const current = this.motionStates.get(nodeId)
-        if (!current)
+      for (const [id, end] of target) {
+        const element = this.nodeElements.get(id)
+        const start = initial.get(id)
+        if (!element || !start)
           continue
-        current.x = lerp(initial.x, target.x, eased)
-        current.y = lerp(initial.y, target.y, eased)
-        current.vx = progress === 1 ? target.vx : 0
-        current.vy = progress === 1 ? target.vy : 0
+        const size = expanded.get(id) ?? this.sizes.get(id)!
+        const width = start.width ?? size.width
+        const height = start.height ?? size.height
+        const compact = compactNodes.has(id) ? 1 : 0
+        const fromCompact = start.compact ?? compact
+        const audio = buttons.get(id)
+        const frame: CardFrame = {
+          x: start.x + (end.x - start.x) * eased,
+          y: start.y + (end.y - start.y) * eased,
+          width: width + (size.width - width) * eased,
+          height: height + (size.height - height) * eased,
+          compact: fromCompact + (compact - fromCompact) * eased,
+        }
+        if (audio)
+          frame.audio = audio
+        this.positions.set(id, frame)
+        element.style.translate = `${frame.x}px ${frame.y}px`
+        // Subpixel rounding of translated bounds must not hide unchanged details.
+        if (fromCompact === compact && Math.abs(width - size.width) < 0.01 && Math.abs(height - size.height) < 0.01)
+          continue
+        if (progress === 1) {
+          clearFrameSize(element)
+          continue
+        }
+        element.style.minWidth = `${frame.width}px`
+        element.style.maxWidth = `${frame.width}px`
+        element.style.height = `${frame.height}px`
+        element.style.setProperty('--node-compact', String(frame.compact))
+        element.toggleAttribute('data-resizing', true)
+        if (audio)
+          frame.audio = moveButton(element, start.audio ?? audio, audio, eased)
       }
       this.draw(timestamp)
       if (progress < 1) {
@@ -128,22 +191,16 @@ export class TopologyLayout {
       this.animationFrame = 0
       this.ensureFlowAnimation()
     }
-
     animate(startedAt)
   }
 
   private ensureFlowAnimation(): void {
     if (this.animationFrame || !this.shouldAnimateFlow())
       return
-
     const animate = (timestamp: number): void => {
       this.draw(timestamp)
-      if (this.shouldAnimateFlow())
-        this.animationFrame = requestAnimationFrame(animate)
-      else
-        this.animationFrame = 0
+      this.animationFrame = this.shouldAnimateFlow() ? requestAnimationFrame(animate) : 0
     }
-
     this.animationFrame = requestAnimationFrame(animate)
   }
 
@@ -152,21 +209,26 @@ export class TopologyLayout {
   }
 
   private draw(timestamp: number): void {
-    this.renderer.draw(this.topology.clientWidth, this.topology.clientHeight, this.edges, this.motionStates, timestamp)
-    for (const [nodeId, position] of this.motionStates) {
-      const element = this.nodeElements.get(nodeId)
-      if (element) {
-        element.style.left = `${position.x}px`
-        element.style.top = `${position.y}px`
-      }
-    }
+    this.renderer.draw(this.topology.clientWidth, this.topology.clientHeight, this.edges, this.positions, timestamp)
   }
 }
 
-function cloneMotionStates(states: Map<string, NodeMotionState>): Map<string, NodeMotionState> {
-  return new Map([...states].map(([nodeId, state]) => [nodeId, { ...state }]))
+function moveButton(element: HTMLElement, from: Point, to: Point, eased: number): Point {
+  const x = from.x + (to.x - from.x) * eased
+  const y = from.y + (to.y - from.y) * eased
+  element.style.setProperty('--button-x', `${x}px`)
+  element.style.setProperty('--button-y', `${y}px`)
+  return { x, y }
 }
 
-function lerp(start: number, end: number, progress: number): number {
-  return start + (end - start) * progress
+function clearFrameSize(element: HTMLElement) {
+  element.style.minWidth = ''
+  element.style.maxWidth = ''
+  element.style.height = ''
+  if (!element.hasAttribute('data-resizing'))
+    return
+  element.removeAttribute('data-resizing')
+  element.style.removeProperty('--button-x')
+  element.style.removeProperty('--button-y')
+  element.style.removeProperty('--node-compact')
 }

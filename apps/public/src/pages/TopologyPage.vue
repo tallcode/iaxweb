@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nodesInConfigOrder } from '@iaxweb/contracts'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ListeningAgreement from '../components/ListeningAgreement.vue'
@@ -14,14 +15,16 @@ const agreement = ref<InstanceType<typeof ListeningAgreement>>()
 const topologyElement = ref<HTMLElement | null>(null)
 const edgeCanvas = ref<HTMLCanvasElement | null>(null)
 const isMobile = useMobileLayout()
+const PREVIEW_MS = 5_000
+const touchPreview = ref<string>()
+let previewTimer: ReturnType<typeof setTimeout> | undefined
 const nodeElements = new Map<string, HTMLElement>()
 let topologyLayout: TopologyLayout | undefined
 let resizeObserver: ResizeObserver | undefined
 let topologyHeight = 0
 let topologyWidth = 0
-let mobileRelayoutTimer: ReturnType<typeof setTimeout> | undefined
 
-const nodeIds = computed(() => Object.keys(statusSnapshot.value))
+const nodeIds = computed(() => nodesInConfigOrder(statusSnapshot.value).map(([id]) => id))
 const statusMessage = computed(() => statusConnectionMessages[connectionState.value] || (nodeIds.value.length ? '' : '暂无节点数据'))
 
 onMounted(() => {
@@ -52,26 +55,35 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (mobileRelayoutTimer)
-    clearTimeout(mobileRelayoutTimer)
+  clearTimeout(previewTimer)
   resizeObserver?.disconnect()
   topologyLayout?.dispose()
   topologyLayout = undefined
 })
 
-watch(statusSnapshot, () => void updateTopologyGraph(), { deep: true })
-watch(isMobile, () => {
-  void updateTopologyGraph()
-  scheduleMobileRelayout()
-})
+watch([statusSnapshot, isMobile], () => void updateTopologyGraph())
+watch(isMobile, () => clearPreview())
+
+function clearPreview(): void {
+  clearTimeout(previewTimer)
+  touchPreview.value = undefined
+}
+
+function previewNode(nodeId: string): void {
+  clearTimeout(previewTimer)
+  touchPreview.value = nodeId
+  previewTimer = setTimeout(clearPreview, PREVIEW_MS)
+}
 
 function registerNodeElement(nodeId: string, element: HTMLElement | null): void {
   if (element) {
     nodeElements.set(nodeId, element)
   }
   else {
-    nodeElements.delete(nodeId)
+    if (touchPreview.value === nodeId)
+      clearPreview()
     topologyLayout?.removeNode(nodeId)
+    nodeElements.delete(nodeId)
   }
 }
 
@@ -80,44 +92,35 @@ async function updateTopologyGraph(): Promise<void> {
   if (!topologyLayout)
     return
   const ids = nodeIds.value
-  const active = new Set(ids)
-  for (const nodeId of nodeElements.keys()) {
-    if (!active.has(nodeId)) {
-      nodeElements.delete(nodeId)
-      topologyLayout.removeNode(nodeId)
-    }
-  }
-  ids.forEach((nodeId, index) => topologyLayout?.ensureNode(nodeId, index, ids.length))
   const edges = buildTopologyEdges(statusSnapshot.value)
-  topologyLayout.updateGraph(edges, createTopologySignature(ids, edges, isMobile.value))
-}
-
-function scheduleMobileRelayout(): void {
-  if (mobileRelayoutTimer)
-    clearTimeout(mobileRelayoutTimer)
-  // Wait for the card's size transition so collision bounds use its final size.
-  mobileRelayoutTimer = setTimeout(() => {
-    mobileRelayoutTimer = undefined
-    topologyLayout?.relayout()
-  }, 240)
+  topologyLayout.updateGraph(edges, createTopologySignature(ids, edges, isMobile.value), ids)
 }
 </script>
 
 <template>
   <main ref="topologyElement" class="topology" aria-label="AllStarLink 节点连接拓扑">
     <canvas ref="edgeCanvas" class="edges" aria-hidden="true" />
-    <div class="nodes">
+    <TransitionGroup
+      tag="div"
+      class="nodes"
+      name="topology-node"
+      @contextmenu.capture.prevent
+      @selectstart.capture.prevent
+      @dragstart.capture.prevent
+    >
       <NodeCard
         v-for="nodeId in nodeIds"
-        :key="nodeId"
+        :key="`${nodeId}:${statusSnapshot[nodeId]!.TYPE}`"
         :is-mobile="isMobile"
         :node="statusSnapshot[nodeId]!"
         :node-id="nodeId"
+        :touch-expanded="touchPreview === nodeId"
+        @preview="previewNode(nodeId)"
         @register="registerNodeElement"
+        @layout-change="topologyLayout?.relayout()"
         @toggle-audio="agreement?.toggle(nodeId)"
-        @layout-change="scheduleMobileRelayout"
       />
-    </div>
+    </TransitionGroup>
     <ListeningAgreement ref="agreement" />
     <p v-if="statusMessage" class="topology-status" :class="{ 'has-nodes': nodeIds.length }" role="status">
       {{ statusMessage }}

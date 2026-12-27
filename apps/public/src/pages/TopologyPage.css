@@ -22,6 +22,25 @@
   height: 100%;
 }
 
+.nodes {
+  --node-fade-duration: 100ms;
+
+  container-type: size;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nodes .topology-node-enter-active,
+  .nodes .topology-node-leave-active {
+    transition: opacity var(--node-fade-duration) ease;
+  }
+
+  .topology-node-enter-from,
+  .topology-node-leave-to {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .topology-status {
   position: absolute;
   top: 50%;
