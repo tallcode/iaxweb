@@ -7,9 +7,13 @@ interface DragState { clientX: number, clientY: number, pointerId: number }
 const WHEEL_ZOOM_SENSITIVITY = 0.00225
 const MARKER_DRAG_THRESHOLD_PX = 5
 
-export function useMapInteraction() {
-  const canvasSize = ref<MapCanvasSize>({ height: MAP_HEIGHT, width: MAP_WIDTH })
-  const renderedSize = ref<MapCanvasSize>({ height: MAP_HEIGHT, width: MAP_WIDTH })
+export function useMapInteraction(fitProvince = false) {
+  // The province spans approximately x=341..1148, y=137..812 in projected map units.
+  const frame = fitProvince
+    ? { x: 744, y: 475, width: 864, height: 730 }
+    : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, width: MAP_WIDTH, height: MAP_HEIGHT }
+  const canvasSize = ref<MapCanvasSize>({ height: frame.height, width: frame.width })
+  const renderedSize = ref<MapCanvasSize>({ ...canvasSize.value })
   const isDragging = ref(false)
   const mapElement = ref<SVGSVGElement | null>(null)
   const viewport = ref({ x: 0, y: 0, zoom: 1 })
@@ -131,9 +135,9 @@ export function useMapInteraction() {
     const centerX = previousOffset.x + viewport.value.x + previousSize.width / viewport.value.zoom / 2
     const centerY = previousOffset.y + viewport.value.y + previousSize.height / viewport.value.zoom / 2
     const aspectRatio = renderedWidth / renderedHeight
-    const nextSize = aspectRatio >= MAP_WIDTH / MAP_HEIGHT
-      ? { height: MAP_HEIGHT, width: MAP_HEIGHT * aspectRatio }
-      : { height: MAP_WIDTH / aspectRatio, width: MAP_WIDTH }
+    const nextSize = aspectRatio >= frame.width / frame.height
+      ? { height: frame.height, width: frame.height * aspectRatio }
+      : { height: frame.width / aspectRatio, width: frame.width }
     const nextOffset = offsetForCanvas(nextSize)
     canvasSize.value = nextSize
     viewport.value = panMapViewport({
@@ -144,7 +148,7 @@ export function useMapInteraction() {
   }
 
   function offsetForCanvas(size: MapCanvasSize): { x: number, y: number } {
-    return { x: (MAP_WIDTH - size.width) / 2, y: (MAP_HEIGHT - size.height) / 2 }
+    return { x: frame.x - size.width / 2, y: frame.y - size.height / 2 }
   }
 
   return { canvasSize, renderedSize, isDragging, mapElement, viewport, canvasOffset, viewportViewBox, handleMapWheel, handlePointerDown, handlePointerMove, handlePointerEnd }

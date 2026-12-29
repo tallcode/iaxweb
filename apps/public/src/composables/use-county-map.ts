@@ -1,8 +1,9 @@
 import type { CountyShape, FeatureCollection } from '../services/map-geometry'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import zhejiangUrl from '../../assets/zhejiang.geojson?url'
 import { shapesFrom } from '../services/map-geometry'
 
-export function useCountyMap(zhejiangUrl: string) {
+export function useCountyMap() {
   const STORAGE_KEY = `zhejiang-map:${zhejiangUrl}`
   const countyShapes = ref<CountyShape[]>([])
   const mapLoadState = ref<'failed' | 'loading' | 'ready'>('loading')
@@ -56,5 +57,6 @@ export function useCountyMap(zhejiangUrl: string) {
     return typeof data === 'object' && data !== null && 'features' in data && Array.isArray(data.features)
   }
 
-  return { countyShapes, mapLoadState, load }
+  onMounted(load)
+  return { countyShapes, mapLoadState }
 }

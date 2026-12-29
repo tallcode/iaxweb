@@ -3,13 +3,14 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { buildSiteLayout } from './build/site-layout.js'
 
-let repeaterData = ''
+let repeaterData: string | undefined
 
 export default defineConfig({
   // Lazy chunks, styles and imported assets follow the entry module's origin at runtime.
   base: './',
   build: {
     rollupOptions: {
+      input: ['index.html', 'map_all.html'],
       output: {
         assetFileNames: asset => asset.name === 'zhejiang.geojson'
           ? 'assets/zhejiang.geojson'
@@ -23,12 +24,20 @@ export default defineConfig({
     {
       name: 'public-repeater-data',
       apply: 'serve',
-      async configureServer(server) {
-        const { tsImport } = await import('tsx/esm/api')
-        const { loadDevRepeaterData }: typeof import('./build/repeater-data.js') = await tsImport('./build/repeater-data.ts', import.meta.url)
-        repeaterData = loadDevRepeaterData(message => server.config.logger.warn(message), server.config.mode)
+      configureServer(server) {
+        server.middlewares.use((request, _response, next) => {
+          request.url = request.url?.replace(/^\/map_all\/(?=\?|$)/, '/map_all.html')
+          next()
+        })
       },
-      transformIndexHtml(html) {
+      async transformIndexHtml(html, { path, server }) {
+        if (path !== '/index.html' || !server)
+          return html
+        if (repeaterData === undefined) {
+          const { tsImport } = await import('tsx/esm/api')
+          const { loadDevRepeaterData }: typeof import('./build/repeater-data.js') = await tsImport('./build/repeater-data.ts', import.meta.url)
+          repeaterData = loadDevRepeaterData(message => server.config.logger.warn(message), server.config.mode)
+        }
         return html.replace('</head>', () => `  ${repeaterData}\n  </head>`)
       },
     },

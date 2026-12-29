@@ -77,10 +77,18 @@ export async function registerStaticRoutes(app: FastifyInstance, options: Static
   })
 
   // Resolve Vite's relative entry URLs from the site root, even on pages like /map/.
-  const publicIndex = readFileSync(join(options.publicRoot, 'index.html'), 'utf8')
-    .replace(/(\s(?:src|href)=["'])\.?\/assets\//g, (_, attr) => `${attr}${options.publicCdnUrl ?? ''}/assets/`)
-  const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
+  function readPublicHtml(file: string): string {
+    return readFileSync(join(options.publicRoot, file), 'utf8')
+      .replace(/(\s(?:src|href)=["'])\.?\/assets\//g, (_, attr) => `${attr}${options.publicCdnUrl ?? ''}/assets/`)
+  }
+
   const siteUrl = options.publicSiteUrl
+  const mapAllPage = publicPageHandler(siteUrl, '/map_all', readPublicHtml('map_all.html'))
+  app.get('/map_all', mapAllPage)
+  app.get('/map_all/', mapAllPage)
+
+  const publicIndex = readPublicHtml('index.html')
+  const siteLayout: SiteLayout = JSON.parse(readFileSync(join(options.publicRoot, 'site-layout.json'), 'utf8'))
   const repeaters = listRepeaters(options.nodeDefinitions)
   const events = options.repeaterEvents ?? []
   const browserIndex = appendToHead(publicIndex, renderRepeaterPageData(repeaters, events))

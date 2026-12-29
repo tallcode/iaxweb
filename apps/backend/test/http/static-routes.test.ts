@@ -21,6 +21,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const publicTemplate = '<html><head><title>默认标题</title><meta name="description" content="默认描述"><script type="module" src="./assets/app.js"></script><link rel="stylesheet" href="./assets/app.css"></head><body>public app</body></html>'
   const siteLayout = await buildSiteLayout()
   writeFileSync(join(publicRoot, 'index.html'), publicTemplate)
+  writeFileSync(join(publicRoot, 'map_all.html'), '<html><head><script type="module" src="./assets/map_all.js"></script></head><body>standalone map</body></html>')
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(siteLayout))
   writeFileSync(join(adminRoot, 'index.html'), 'admin app')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
@@ -99,6 +100,13 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   const spotMeta = '<meta name="ai-spots" content="enabled">'
   assert.ok(publicIndex.includes(spotMeta))
   assert.ok((await app.inject('/map/')).body.includes(spotMeta))
+  for (const url of ['/map_all', '/map_all/']) {
+    const map = await app.inject(url)
+    assert.equal(map.statusCode, 200)
+    assert.ok(map.body.includes('src="https://cdn.example.test/assets/map_all.js"'))
+    assert.ok(!map.body.includes(spotMeta))
+    assert.ok(!map.body.includes('BR5AI'))
+  }
   assert.ok(!(await app.inject('/stats')).body.includes(spotMeta))
   spotsEnabled = false
   const withoutSpots = await app.inject({ headers: { 'if-none-match': publicResponse.headers.etag }, url: '/' })

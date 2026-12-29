@@ -81,6 +81,7 @@ test('preserves existing pages and assets while returning JSON for missing asset
   mkdirSync(join(publicRoot, 'assets'), { recursive: true })
   mkdirSync(join(adminRoot, 'assets'), { recursive: true })
   writeFileSync(join(publicRoot, 'index.html'), '<html><head></head><body>public app</body></html>')
+  writeFileSync(join(publicRoot, 'map_all.html'), '<html><head></head><body>standalone map</body></html>')
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(await buildSiteLayout()))
   writeFileSync(join(adminRoot, 'index.html'), '<html><head></head><body>admin app</body></html>')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
