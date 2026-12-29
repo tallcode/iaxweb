@@ -337,7 +337,11 @@ node scripts/pack-coverage.mjs BR5AI /path/to/coverage.geojson
 
 覆盖图层使用固定地址 `/assets/coverage/<呼号>.geojson`，文件名不带哈希。后端直接读取 `data/coverage/` 中的 gzip 文件并返回 `Content-Encoding: gzip`，文件无需提交到 Git，也不打包进前端产物。
 
-浙江底图和覆盖图层的 GeoJSON 均允许浏览器缓存 7 天、CDN 缓存 1 年。CDN 回源获取覆盖图层时需在 `Accept-Encoding` 中接受 gzip。更新已有覆盖图层后无需重新构建，手动清理 CDN 上对应的 URL（如 `/assets/coverage/BR5AI.geojson`）即可。浏览器仍可能使用旧缓存，最长 7 天。新增地图开关时需更新[前端呼号列表](apps/public/src/pages/MapPage.vue#L30)并重新构建。
+浙江底图和覆盖图层的 CDN 缓存均为 1 年。前台用 Cache Storage（`iaxweb-map-v1`）按完整 URL 保存成功解析的 GeoJSON，浙江底图缓存 30 天，覆盖图层缓存 7 天。每个文件的本地副本用 `X-Cached-At` 记录写入时间（毫秒时间戳），命中时不续期，计时不受 CDN 的 `Age` 影响。
+
+本地副本过期或 Cache Storage 不可用时，浏览器按 HTTP 缓存策略加载（`max-age=604800`，支持 ETag 校验）。
+
+CDN 回源获取覆盖图层时需在 `Accept-Encoding` 中接受 gzip。更新已有覆盖图层后无需重新构建，手动清理 CDN 上对应的 URL（如 `/assets/coverage/BR5AI.geojson`）即可。浏览器仍可能使用旧缓存，最长 7 天。新增地图开关时需更新[前端呼号列表](apps/public/src/pages/MapPage.vue#L20)并重新构建。
 
 ## 开发与目录
 

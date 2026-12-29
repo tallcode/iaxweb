@@ -2,13 +2,12 @@ import type { RepeaterEvent, SiteLayout } from '@iaxweb/contracts'
 import type { RepeaterInfo } from '@iaxweb/contracts/node'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { NodeDefinitions } from '../allmon3/types.js'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import { formatRepeaterEventDate, REPEATER_CALLSIGNS, REPEATER_NOTES, REPEATER_PAGE_TITLE } from '@iaxweb/contracts'
 import { listRepeaters, renderRepeaterListData, renderRepeaterPageData } from '@iaxweb/contracts/node'
-import { GEOJSON_CACHE_CONTROL, IMMUTABLE_ASSET_OPTIONS } from './asset-cache.js'
+import { createEtag, GEOJSON_CACHE_CONTROL, IMMUTABLE_ASSET_OPTIONS, matchesEtag } from './asset-cache.js'
 
 interface StaticRoutesOptions {
   adminRoot: string
@@ -198,14 +197,6 @@ function sendDocument(request: FastifyRequest, reply: FastifyReply, document: St
 
 function createDocument(content: string, contentType = 'text/html; charset=utf-8'): StaticDocument {
   return { content, contentType, etag: createEtag(content) }
-}
-
-function createEtag(content: string): string {
-  return `"${createHash('sha256').update(content).digest('base64url')}"`
-}
-
-function matchesEtag(value: string | undefined, etag: string): boolean {
-  return value?.split(',').some(candidate => candidate.trim() === '*' || candidate.trim() === etag) ?? false
 }
 
 function replacePageMetadata(html: string, title: string, description: string): string {

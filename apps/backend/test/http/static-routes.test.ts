@@ -3,13 +3,48 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { brotliDecompressSync, gunzipSync } from 'node:zlib'
+import { brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib'
 import fastifyCompress from '@fastify/compress'
 import { parseRepeaterList } from '@iaxweb/contracts'
 import { parseNodeDefinitionsConfig } from '@iaxweb/contracts/node'
 import Fastify from 'fastify'
 import { buildSiteLayout } from '../../../public/build/site-layout.js'
+import { registerCoverageRoutes } from '../../src/http/coverage-routes.js'
 import { registerStaticRoutes } from '../../src/http/static-routes.js'
+
+test('sets separate browser and CDN lifetimes and revalidates coverage by gzip content', async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'iaxweb-coverage-'))
+  context.after(() => rmSync(directory, { force: true, recursive: true }))
+  const file = join(directory, 'BR5AI.geojson.gz')
+  writeFileSync(file, gzipSync('{"features":[]}'))
+  const app = Fastify()
+  context.after(() => app.close())
+  await app.register(fastifyCompress)
+  await app.register(registerCoverageRoutes, { directory })
+
+  const url = '/assets/coverage/BR5AI.geojson'
+  const headers = { 'accept-encoding': 'gzip' }
+  const first = await app.inject({ headers, url })
+  assert.equal(first.statusCode, 200)
+  assert.equal(first.headers['cache-control'], 'public, max-age=604800, s-maxage=31536000, no-transform')
+  assert.equal(first.headers['content-encoding'], 'gzip')
+  assert.ok(first.headers.etag)
+
+  const conditional = { ...headers, 'if-none-match': first.headers.etag }
+  const unchanged = await app.inject({ headers: conditional, url })
+  assert.equal(unchanged.statusCode, 304)
+  assert.equal(unchanged.headers['cache-control'], first.headers['cache-control'])
+  assert.equal(unchanged.headers.etag, first.headers.etag)
+  assert.equal(unchanged.body, '')
+
+  writeFileSync(file, gzipSync('{"features":[{}]}'))
+  const updated = await app.inject({ headers: conditional, url })
+  assert.equal(updated.statusCode, 200)
+  assert.notEqual(updated.headers.etag, first.headers.etag)
+  const missing = await app.inject({ headers, url: '/assets/coverage/MISSING.geojson' })
+  assert.equal(missing.statusCode, 404)
+  assert.equal(missing.headers['cache-control'], 'no-store')
+})
 
 test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (context) => {
   const directory = mkdtempSync(join(tmpdir(), 'iaxweb-fastify-static-'))
@@ -25,6 +60,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
   writeFileSync(join(publicRoot, 'site-layout.json'), JSON.stringify(siteLayout))
   writeFileSync(join(adminRoot, 'index.html'), 'admin app')
   writeFileSync(join(publicRoot, 'assets', 'app.js'), 'public asset')
+  writeFileSync(join(publicRoot, 'assets', 'zhejiang.geojson'), '{"features":[]}')
   writeFileSync(join(adminRoot, 'assets', 'app.js'), 'admin asset')
 
   const app = Fastify()
@@ -233,6 +269,9 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     assert.equal(response.body.split('</head>')[1], publicTemplate.split('</head>')[1])
   }
   assert.equal((await app.inject('/admin/reviews/one')).body, 'admin app')
+  const baseMap = await app.inject('/assets/zhejiang.geojson')
+  assert.equal(baseMap.headers['cache-control'], 'public, max-age=604800, s-maxage=31536000')
+  assert.ok(baseMap.headers.etag)
   const publicAsset = await app.inject('/assets/app.js')
   assert.equal(publicAsset.body, 'public asset')
   assert.equal(publicAsset.headers['cache-control'], 'public, max-age=31536000, immutable')

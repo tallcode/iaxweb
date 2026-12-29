@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GEOJSON_CACHE_CONTROL } from './asset-cache.js'
+import { createEtag, GEOJSON_CACHE_CONTROL, matchesEtag } from './asset-cache.js'
 
 interface CoverageOptions {
   directory: string
@@ -34,10 +34,11 @@ export async function registerCoverageRoutes(app: FastifyInstance, { directory }
       throw error
     }
 
-    return reply.type('application/geo+json')
-      .header('content-encoding', 'gzip')
-      .header('cache-control', COVERAGE_CACHE_CONTROL)
-      .send(content)
+    const etag = createEtag(content)
+    reply.header('cache-control', COVERAGE_CACHE_CONTROL).header('etag', etag)
+    if (matchesEtag(request.headers['if-none-match'], etag))
+      return reply.code(304).send()
+    return reply.type('application/geo+json').header('content-encoding', 'gzip').send(content)
   })
 }
 

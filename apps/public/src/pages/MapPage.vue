@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Geometry } from '../services/map-geometry'
+import type { CoverageBand } from '../services/map-coverage'
 import { normalizeRepeaterName } from '@iaxweb/contracts'
 import { storeToRefs } from 'pinia'
 import { computed, shallowReactive } from 'vue'
@@ -7,7 +7,7 @@ import MapCoverageNotice from '../components/MapCoverageNotice.vue'
 import ZhejiangMap from '../components/ZhejiangMap.vue'
 import { useCountyMap } from '../composables/use-county-map'
 import { mapRepeaterMarkers } from '../services/map-county-status'
-import { geometryPath } from '../services/map-geometry'
+import { loadCoverageBands } from '../services/map-coverage'
 import { repeaterStateLabels, statusConnectionMessages } from '../services/status-presentation'
 import { useStatusStore } from '../stores/status-store'
 
@@ -19,7 +19,6 @@ const repeaterMarkers = computed(() => mapRepeaterMarkers(statusSnapshot.value, 
 })))
 const coverageButtons = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO'].map(callsign => coverageTarget(callsign))
 interface CoverageTarget { key: string, name: string, callsign: string | undefined }
-interface CoverageBand { dbm: number, fillOpacity: number, opacity: number, path: string }
 type CoverageLayer = { name: string } & ({ state: 'loading' | 'unavailable' | 'failed' } | { state: 'ready', bands: CoverageBand[] })
 
 const activeCoverage = shallowReactive(new Set<string>())
@@ -49,26 +48,11 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
   coverageLayers.set(key, { name, state: 'loading' })
   try {
     const path = `/assets/coverage/${callsign}.geojson`
-    const response = await fetch(new URL(path, import.meta.url))
-    if (response.status === 404) {
+    const bands = await loadCoverageBands(new URL(path, import.meta.url))
+    if (!bands) {
       coverageLayers.set(key, { name, state: 'unavailable' })
       return
     }
-    if (!response.ok)
-      throw new Error(`Unable to load coverage: ${response.status}`)
-    const data = await response.json() as { features: { geometry: Geometry, properties: { dbm: number } }[] }
-    if (!data.features.length)
-      throw new Error('Empty coverage layer')
-    let previousOpacity = 0
-    const bands = data.features
-      .sort((a, b) => a.properties.dbm - b.properties.dbm)
-      .map(({ geometry, properties }, index, bands) => {
-        const opacity = Math.max(0, 100 - 8 * (bands.length - 1 - index)) / 100
-        // Contours nest. Account for the opacity already painted by weaker bands.
-        const fillOpacity = (opacity - previousOpacity) / (1 - previousOpacity)
-        previousOpacity = opacity
-        return { dbm: properties.dbm, fillOpacity, opacity, path: geometryPath(geometry) }
-      })
     coverageLayers.set(key, { name, state: 'ready', bands })
   }
   catch {
