@@ -306,6 +306,21 @@ npm run download:speaker-model
 ./scripts/backup-sqlite.sh ./data
 ```
 
+### 备份数据库和录音到 OSS
+
+在宿主机安装 Bash、`sqlite3`、`zstd` 和 [ossutil 2.x](https://help.aliyun.com/zh/oss/developer-reference/ossutil-overview/)。运行脚本的账号需已配置杭州地域（`cn-hangzhou`）和访问 `br5ai` 的凭据，可列举目标前缀、检查对象并上传私有文件。脚本直接使用 ossutil 配置，无需把密钥写入项目。
+
+```bash
+./scripts/backup-oss.sh ./data
+```
+
+可单独复制 `scripts/backup-oss.sh` 到服务器运行，只需指定数据目录。脚本按以下顺序执行。
+
+1. 用 `sqlite3` 创建 `ai.sqlite` 在线快照并检查完整性，用 Zstandard 压缩并校验后上传至 `oss://br5ai/backup/sqlite/ai-<UTC 时间戳>.sqlite.zst`。快照和压缩包只存放在本次创建的临时目录中，数据库备份步骤结束时自动清理，原库和以前的备份不受影响。请为 `TMPDIR`（默认 `/tmp`）预留快照和压缩包所需的空间。
+2. 使用 [ossutil sync](https://help.aliyun.com/zh/oss/developer-reference/sync-synchronize-local-files-to-oss) 全量扫描 `rec/`，按相对路径同步至 `oss://br5ai/backup/rec/`，包含 `.pending-deletions/`。目标路径已存在就跳过，即使内容不同也不覆盖。不删除本地录音或 OSS 中的历史文件。
+
+录音默认并发 32，可用 `OSS_REC_JOBS=64 ./scripts/backup-oss.sh ./data` 调整。进度条按文件数计算，已处理数包括已上传和已跳过的文件。任一步骤失败时脚本返回非零退出码，录音批量传输的错误报告位于数据目录下的 `ossutil_output/`。重新运行会创建新的数据库快照，并跳过已上传的录音。
+
 ### 补算已标注录音的声纹
 
 ```bash
