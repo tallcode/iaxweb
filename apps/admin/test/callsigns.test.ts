@@ -41,6 +41,40 @@ it('uses the active route and session role to show other permitted admin pages',
   expect(wrapper.get('[aria-label="当前用户"]').text()).toBe('guest')
 })
 
+it('opens the mobile menu with permitted pages and preserves filters when reselecting the current page', async () => {
+  const screen = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => screen)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(pageResponse(2)))
+  const { wrapper, router } = await openCallsigns('/callsigns?page=2&sort=voicedMs')
+  const trigger = wrapper.get('header button[aria-controls="admin-navigation"]')
+  const nav = wrapper.get('#admin-navigation')
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(nav.isVisible()).toBe(false)
+
+  await trigger.trigger('click')
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  expect(nav.isVisible()).toBe(true)
+  expect(nav.findAll('a')).toHaveLength(5)
+  const current = nav.get('a[aria-current="page"]')
+  expect(current.text()).toBe('呼号管理')
+  await current.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ page: '2', sort: 'voicedMs' })
+  expect(nav.isVisible()).toBe(false)
+
+  adminSession.value = { role: 'viewer', username: 'guest' }
+  await trigger.trigger('click')
+  expect(nav.findAll('a').map(link => link.text())).toEqual(['记录管理', '呼号管理'])
+  await trigger.trigger('keydown', { key: 'Escape' })
+  expect(nav.isVisible()).toBe(false)
+
+  await trigger.trigger('click')
+  screen.dispatchEvent(Object.assign(new Event('change'), { matches: false }))
+  await nextTick()
+  expect(wrapper.find('header h1 button').exists()).toBe(false)
+  expect(nav.findAll('a').map(link => link.text())).toEqual(['记录管理'])
+})
+
 it('restores page and sort from the route, resets page on sorting and keeps the sort when paging', async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(pageResponse(2))
