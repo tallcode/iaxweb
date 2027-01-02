@@ -179,15 +179,19 @@ describe('status models', () => {
     const expired = markSnapshotOffline({
       1900: {
         AUDIO: true,
-        CONNS: { 1901: { CSTATE: 'ESTABLISHED' } },
+        CONNS: { 1901: { CSTATE: 'ESTABLISHED' }, 1902: { CSTATE: 'ESTABLISHED' } },
         DESC: 'Hub',
-        LINK: ['1901'],
+        LINK: ['1901', '1902'],
         LISTENERS: 3,
         ONLINE: true,
         TX_SOURCE: 'system',
         TYPE: 'HUB',
       },
+      1901: { ONLINE: true, TYPE: 'REPEATER' },
+      1902: { ONLINE: true, TEMPORARY: true, TYPE: 'REPEATER' },
     })
+    expect(expired['1902']).toBeUndefined()
+    expect(repeaterSummaryGroups(expired)[0]?.dots.map(dot => [dot.id, dot.state])).toEqual([['1901', 'offline']])
     expect(expired['1900']).toMatchObject({
       AUDIO: true,
       CONNS: {},

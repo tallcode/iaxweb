@@ -13,8 +13,8 @@ export function buildSnapshot(
   const nodes = [...expectedNodes].sort((left, right) => Number(left) - Number(right))
   for (const node of nodes) {
     const definition = definitions[node]
-    // The audio and AI switches come from the local configuration.
-    const { AI: _ai, AUDIO: _audio, ...detail } = details.get(node) ?? {}
+    // Only the local configuration controls these switches.
+    const { AI: _ai, AUDIO: _audio, TEMPORARY: _temporary, ...detail } = details.get(node) ?? {}
     snapshot[node] = {
       ...defaultNodeStatus(node, definition),
       ...detail,
@@ -41,10 +41,14 @@ export function publicStatusSnapshot(
 ): PublicStatusSnapshot {
   // Keep the full snapshot and its links intact for AI source attribution.
   const nodes: PublicStatusSnapshot = {}
-  for (const node of publicNodeIds) {
+  const visibleIds = new Set([...publicNodeIds].filter((node) => {
+    const status = snapshot[node]
+    return !status?.TEMPORARY || status.ONLINE === true
+  }))
+  for (const node of visibleIds) {
     const status = snapshot[node]
     if (status)
-      nodes[node] = publicNodeStatus(status, publicNodeIds, listeners.get(node), spotPublishingEnabled)
+      nodes[node] = publicNodeStatus(status, visibleIds, listeners.get(node), spotPublishingEnabled)
   }
   return nodes
 }
@@ -96,6 +100,8 @@ function publicNodeStatus(status: NodeStatus, publicNodeIds: ReadonlySet<string>
     publicStatus.NAME = status.NAME
   if (status.ONLINE !== undefined)
     publicStatus.ONLINE = status.ONLINE
+  if (status.TEMPORARY)
+    publicStatus.TEMPORARY = true
   if (status.TX_SOURCE !== undefined)
     publicStatus.TX_SOURCE = status.TX_SOURCE
   if (status.TYPE !== undefined)
@@ -133,6 +139,7 @@ function definitionFields(definition?: NodeDefinition): NodeStatus {
   return {
     ...(definition?.AI !== undefined ? { AI: definition.AI } : {}),
     ...(definition?.AUDIO !== undefined ? { AUDIO: definition.AUDIO } : {}),
+    ...(definition?.TYPE === 'REPEATER' && definition.TEMPORARY ? { TEMPORARY: true } : {}),
     LINK: definition?.LINK ?? [],
     TYPE: definition?.TYPE ?? 'REPEATER',
     ...(definition?.FREQ ? { FREQ: definition.FREQ } : {}),

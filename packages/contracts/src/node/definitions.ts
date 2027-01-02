@@ -11,6 +11,7 @@ export interface NodeDefinition {
   LOCATION?: PublicNodeStatus['LOCATION']
   MODE?: string[]
   NAME?: string
+  TEMPORARY?: boolean
   TYPE: NodeType
 }
 
@@ -68,9 +69,13 @@ export function parseNodeDefinitions(value: unknown): NodeDefinitions {
     const ai = rawDefinition.AI
     if (ai !== undefined && typeof ai !== 'boolean')
       throw new Error(`config/nodes.json node ${node} has an invalid AI`)
+    const temporary = rawDefinition.TEMPORARY
+    if (temporary !== undefined && typeof temporary !== 'boolean')
+      throw new Error(`config/nodes.json node ${node} has an invalid TEMPORARY`)
 
     definitions[node] = {
       TYPE: type,
+      ...(temporary !== undefined ? { TEMPORARY: temporary } : {}),
       ...(ai !== undefined ? { AI: ai } : {}),
       ...(audio !== undefined ? { AUDIO: audio } : {}),
       ...(link ? { LINK: [...link] } : {}),

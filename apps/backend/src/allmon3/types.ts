@@ -26,6 +26,7 @@ export interface NodeStatusFields {
   NAME: string
   ONLINE: boolean
   RXKEYED: boolean
+  TEMPORARY: boolean
   TXEKEYED: boolean
   TXKEYED: boolean
   TX_SOURCE: TransmitSource

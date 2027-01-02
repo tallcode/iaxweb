@@ -132,6 +132,36 @@ test('hides unconfigured nodes and links while retaining the AI transmission sou
   assert.equal(findSourceRepeaterId(snapshot, '1900'), '1902')
 })
 
+test('only shows temporary repeaters and their links while online', () => {
+  const nodes = parseNodeDefinitions({
+    1900: { LINK: ['1901', '1902', '1903', '1904'], TYPE: 'HUB' },
+    1901: { TYPE: 'REPEATER' },
+    1902: { TEMPORARY: true, TYPE: 'REPEATER' },
+    1903: { TEMPORARY: false, TYPE: 'REPEATER' },
+  })
+  const ids = new Set(Object.keys(nodes))
+  const expected = new Set([...ids, '1904'])
+  const established = { CSTATE: 'ESTABLISHED' }
+  const details = new Map<string, NodeStatus>([
+    ['1900', { CONNS: { 1902: established, 1904: established }, ONLINE: true }],
+    ['1901', { ONLINE: false, TEMPORARY: true }],
+    ['1904', { ONLINE: true }],
+  ])
+  const visible = () => publicStatusSnapshotSchema.parse(publicStatusSnapshot(buildSnapshot(expected, details, {}, nodes), ids))
+  const initial = visible()
+  assert.deepEqual(Object.keys(initial), ['1900', '1901', '1903'])
+  assert.deepEqual(initial['1900']?.LINK, ['1901', '1903'])
+  assert.deepEqual(initial['1900']?.CONNS, {})
+
+  details.set('1902', { ONLINE: true, TEMPORARY: false })
+  const online = visible()
+  assert.equal(online['1902']?.TEMPORARY, true)
+  assert.deepEqual(online['1900']?.LINK, ['1901', '1902', '1903'])
+  assert.deepEqual(online['1900']?.CONNS, { 1902: established })
+  details.set('1902', { ONLINE: false })
+  assert.deepEqual(visible(), initial)
+})
+
 test('builds a sorted snapshot and applies name overrides', () => {
   const details = new Map<string, NodeStatus>([
     ['1901', { DESC: 'Original', ME: 1901 }],
@@ -173,6 +203,7 @@ test('validates static node definitions', () => {
   assert.throws(() => parseNodeDefinitions({ 1900: { NAME: 1900, TYPE: 'HUB' } }), /invalid NAME/)
   assert.throws(() => parseNodeDefinitions({ 1900: { GB: '330100', TYPE: 'HUB' } }), /invalid GB/)
   assert.throws(() => parseNodeDefinitions({ 1900: { AUDIO: 'yes', TYPE: 'HUB' } }), /invalid AUDIO/)
+  assert.throws(() => parseNodeDefinitions({ 1901: { TEMPORARY: 'false', TYPE: 'REPEATER' } }), /invalid TEMPORARY/)
 })
 
 test('ignores continuously increasing timer fields when detecting changes', () => {

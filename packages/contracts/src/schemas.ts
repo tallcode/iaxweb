@@ -145,6 +145,7 @@ const publicNodeStatusSchema = z.object({
   MODE: z.array(z.string()).optional(),
   NAME: z.string().optional(),
   ONLINE: z.boolean().optional(),
+  TEMPORARY: z.boolean().optional(),
   TX_SOURCE: transmitSourceSchema.optional(),
   TYPE: nodeTypeSchema.optional(),
 })

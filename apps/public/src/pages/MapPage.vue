@@ -17,13 +17,20 @@ const repeaterMarkers = computed(() => mapRepeaterMarkers(statusSnapshot.value, 
   ...marker,
   coverage: coverageTarget(marker.name, marker.key),
 })))
-const coverageButtons = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO'].map(callsign => coverageTarget(callsign))
+const coveragePresets = ['BR5AI', 'BR5BB', 'BR5AF', 'BR5AO'].map(callsign => coverageTarget(callsign))
+const visibleCallsigns = computed(() => new Set(Object.values(statusSnapshot.value)
+  .filter(node => node.TYPE === 'REPEATER')
+  .map(node => normalizeRepeaterName(node.NAME))))
+const coverageButtons = computed(() => coveragePresets.filter(button => visibleCallsigns.value.has(button.key)))
 interface CoverageTarget { key: string, name: string, callsign: string | undefined }
 type CoverageLayer = { name: string } & ({ state: 'loading' | 'unavailable' | 'failed' } | { state: 'ready', bands: CoverageBand[] })
 
 const activeCoverage = shallowReactive(new Set<string>())
 const coverageLayers = shallowReactive(new Map<string, CoverageLayer>())
-const visibleCoverage = computed(() => [...coverageLayers].flatMap(([key, layer]) =>
+const availableLayers = computed(() => [...coverageLayers].filter(([key]) =>
+  visibleCallsigns.value.has(key) || repeaterMarkers.value.some(marker => marker.coverage.key === key),
+))
+const visibleCoverage = computed(() => availableLayers.value.flatMap(([key, layer]) =>
   activeCoverage.has(key) && layer.state === 'ready' ? [{ callsign: key, bands: layer.bands }] : [],
 ))
 const coverageScale = computed(() => visibleCoverage.value[0]?.bands)
@@ -90,7 +97,7 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
       </template>
     </ZhejiangMap>
     <div class="map-coverage-panel">
-      <div class="map-coverage-buttons" role="group" aria-label="中继覆盖预测">
+      <div v-if="coverageButtons.length" class="map-coverage-buttons" role="group" aria-label="中继覆盖预测">
         <span class="map-coverage-label" aria-hidden="true">覆盖预测</span>
         <button
           v-for="button in coverageButtons"
@@ -114,7 +121,7 @@ async function toggleCoverage({ key, name, callsign }: CoverageTarget): Promise<
         <span>{{ coverageScale.at(-1)?.dbm }} dBm</span>
       </div>
       <MapCoverageNotice
-        v-for="[key, layer] in coverageLayers"
+        v-for="[key, layer] in availableLayers"
         :key="key"
         :name="layer.name"
         :state="activeCoverage.has(key) ? layer.state : 'inactive'"

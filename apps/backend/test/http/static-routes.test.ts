@@ -77,6 +77,7 @@ test('serves both Fastify-hosted SPAs and keeps their assets isolated', async (c
     nodeDefinitions: parseNodeDefinitionsConfig(`{
       "1900": { "NAME": "浙江 HUB", "TYPE": "HUB" },
       "1901": { "FREQ": "145.400MHz/-0.6MHz/TSQ88.5Hz", "MODE": ["FM", "C4FM"], "NAME": "BR5AI", "TYPE": "REPEATER" },
+      "1902": { "NAME": "Temporary repeater", "TEMPORARY": true, "TYPE": "REPEATER" },
       "1903": { "FREQ": "145.520MHz/-0.6MHz/TSQ88.5Hz", "MODE": ["FM"], "NAME": "BR5AD", "TYPE": "REPEATER" },
       "1905": { "TYPE": "REPEATER" },
       "1600": { "NAME": "宁波 HUB", "TYPE": "HUB" },

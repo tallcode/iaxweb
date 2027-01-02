@@ -106,16 +106,20 @@ export class StatusStreamClient {
 }
 
 export function markSnapshotOffline(snapshot: PublicStatusSnapshot): PublicStatusSnapshot {
-  return Object.fromEntries(Object.entries(snapshot).map(([nodeId, node]) => [
-    nodeId,
-    {
+  const offline: PublicStatusSnapshot = {}
+  for (const [nodeId, node] of Object.entries(snapshot)) {
+    if (node.TEMPORARY)
+      continue
+    offline[nodeId] = {
       ...node,
       CONNS: {},
+      LINK: node.LINK?.filter(id => !snapshot[id]?.TEMPORARY),
       LISTENERS: 0,
       ONLINE: false,
       TX_SOURCE: null,
-    },
-  ]))
+    }
+  }
+  return offline
 }
 
 function mergeRuntimeSnapshot(snapshot: PublicStatusSnapshot, runtime: PublicStatusRuntimeSnapshot): PublicStatusSnapshot | undefined {

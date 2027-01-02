@@ -12,7 +12,7 @@ export interface RepeaterInfo {
 
 export function listRepeaters(definitions: NodeDefinitions): RepeaterInfo[] {
   return nodesInConfigOrder(definitions)
-    .filter(([, definition]) => definition.TYPE === 'REPEATER')
+    .filter(([, definition]) => definition.TYPE === 'REPEATER' && !definition.TEMPORARY)
     .map(([nodeId, definition]) => ({
       name: definition.NAME?.trim() || `节点 ${nodeId}`,
       ...parseRepeaterFrequency(definition.FREQ),

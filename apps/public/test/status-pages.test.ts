@@ -58,14 +58,18 @@ it.each(['/', '/map'])('shows navigation and handles a late first snapshot on %s
     status.$patch({
       connectionState: 'ready',
       hasInitialSnapshot: true,
-      statusSnapshot: { 1901: { NAME: ' br5Ai ', TYPE: 'REPEATER', GB: '330100', ONLINE: true, TX_SOURCE: 'local' } },
+      statusSnapshot: { 1901: { NAME: ' br5Ai ', TYPE: 'REPEATER', TEMPORARY: true, GB: '330100', ONLINE: true, TX_SOURCE: 'local' } },
     })
     await nextTick()
     expect(wrapper.find('main [role="status"]').exists()).toBe(false)
     expect(wrapper.get('.header-summary .dot.local').attributes('title')).toBe('BR5AI · 本地发射')
     expect(wrapper.find(path === '/map' ? '.repeater-marker' : '.node').exists()).toBe(true)
+    if (path === '/map')
+      expect(wrapper.findAll('.map-coverage-buttons button').map(button => button.text())).toEqual(['BR5AI'])
     status.statusSnapshot = {}
     await nextTick()
+    expect(wrapper.find('.header-summary').exists()).toBe(false)
+    expect(wrapper.find('.map-coverage-buttons').exists()).toBe(false)
     if (path === '/')
       expect(wrapper.get('main [role="status"]').text()).toBe('暂无节点数据')
   }
